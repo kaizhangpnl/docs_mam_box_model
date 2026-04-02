@@ -1,0 +1,117 @@
+---
+title: "Aerosol species"
+description: "All aerosol and gas-phase species tracked in MAM4, including naming conventions, molecular weights, and cloudborne counterparts."
+---
+
+MAM (Modal Aerosol Module) represents aerosol composition using a fixed set of chemical species distributed across lognormal size modes. This page documents the full species list for the default **MAM4** configuration, the gas-phase species involved in aerosol formation, and the conventions used to name each tracer.
+
+## Naming convention
+
+Tracer names follow the pattern:
+
+```text
+[species]_a[mode]   — interstitial (clear-air) aerosol
+[species]_c[mode]   — cloudborne aerosol (dissolved in or scavenged by cloud droplets)
+```
+
+For example, `so4_a1` is sulfate in the interstitial accumulation mode, and `so4_c1` is sulfate in cloud water associated with mode 1. The `_c` variants are tracked internally in the `qqcw` array but are not written to the standard `namelist` or `mam_output.nc` output.
+
+## Aerosol modes and species (MAM4)
+
+<AccordionGroup>
+
+<Accordion title="Mode 1 — accumulation" defaultOpen={true}>
+
+The accumulation mode contains aged, internally mixed particles typically in the diameter range 100–500 nm. It receives mass from the aitken mode through renaming and from gas-phase condensation.
+
+| Tracer | Species | Molecular weight (g/mol) | Notes |
+|--------|---------|--------------------------|-------|
+| `so4_a1` | Sulfate | 115.11 | Represented as ammonium bisulfate (NH₄HSO₄) equivalent |
+| `pom_a1` | Primary organic matter | 12.01 | Treated as carbonaceous, same MW as BC |
+| `soa_a1` | Secondary organic aerosol | 12.01 | Formed by condensation of SOAG |
+| `bc_a1`  | Black carbon | 12.01 | Absorbing carbonaceous aerosol |
+| `dst_a1` | Mineral dust | 135.06 | Mixed silicate composition |
+| `ncl_a1` | Sea salt (NaCl) | 58.44 | Predominantly sodium chloride |
+| `num_a1` | Number | 1.007 | Particle number concentration tracer |
+
+</Accordion>
+
+<Accordion title="Mode 2 — aitken">
+
+The aitken mode represents freshly formed and growing particles, typically 10–100 nm in diameter. It is the primary recipient of nucleated particles and can transfer mass to the accumulation mode via renaming when particles grow large enough.
+
+| Tracer | Species | Molecular weight (g/mol) | Notes |
+|--------|---------|--------------------------|-------|
+| `so4_a2` | Sulfate | 115.11 | Main species in newly formed particles |
+| `soa_a2` | Secondary organic aerosol | 12.01 | |
+| `ncl_a2` | Sea salt (NaCl) | 58.44 | Marine boundary layer source |
+| `num_a2` | Number | 1.007 | |
+
+</Accordion>
+
+<Accordion title="Mode 3 — coarse">
+
+The coarse mode represents large particles (diameter > ~1 µm) such as mineral dust and coarse sea spray. It is minimally affected by gas–aerosol exchange but can receive mass from rain evaporation when the `RAIN_EVAP_TO_COARSE_AERO` flag is enabled.
+
+| Tracer | Species | Molecular weight (g/mol) | Notes |
+|--------|---------|--------------------------|-------|
+| `dst_a3` | Mineral dust | 135.06 | Dominant species in dust-laden environments |
+| `ncl_a3` | Sea salt (NaCl) | 58.44 | |
+| `so4_a3` | Sulfate | 115.11 | Secondary coating on coarse particles |
+| `num_a3` | Number | 1.007 | |
+
+<Note>
+  In the standard MAM4 configuration, `bc_a3`, `pom_a3`, and `soa_a3` are present in the species list for the coarse mode only in the MAM4-MOM configuration or when `RAIN_EVAP_TO_COARSE_AERO` is enabled. In base MAM4, the coarse mode carries dust, NaCl, and sulfate only.
+</Note>
+
+</Accordion>
+
+<Accordion title="Mode 4 — primary carbon">
+
+The primary carbon mode represents freshly emitted carbonaceous aerosol (black carbon and primary organic matter) before it has aged sufficiently to be reclassified into the accumulation mode.
+
+| Tracer | Species | Molecular weight (g/mol) | Notes |
+|--------|---------|--------------------------|-------|
+| `pom_a4` | Primary organic matter | 12.01 | |
+| `bc_a4`  | Black carbon | 12.01 | Fresh soot from combustion |
+| `num_a4` | Number | 1.007 | |
+
+</Accordion>
+
+</AccordionGroup>
+
+## Gas-phase species
+
+The following gas-phase tracers drive aerosol formation and are evolved alongside the aerosol state:
+
+| Tracer | Species | Molecular weight (g/mol) | Role |
+|--------|---------|--------------------------|------|
+| `H2O2` | Hydrogen peroxide | 34.01 | Oxidant for aqueous SO₂ oxidation |
+| `H2SO4` | Sulfuric acid | 98.08 | Condensable species; primary driver of nucleation and aitken-mode growth |
+| `SO2` | Sulfur dioxide | 64.06 | Precursor to H₂SO₄ via gas-phase chemistry |
+| `DMS` | Dimethyl sulfide | 62.13 | Marine biogenic sulfur source |
+| `SOAG` | SOA precursor gas | 12.01 | Condenses to form secondary organic aerosol |
+| `NH3` | Ammonia | 17.03 | Neutralizes sulfate; affects aerosol pH and partitioning |
+
+<Note>
+  `HNO3` and `HCL` appear in the MAM7 with MOSAIC species configuration but are not active in the standard MAM3/MAM4 builds.
+</Note>
+
+## Cloudborne aerosols
+
+Every interstitial aerosol tracer (`_a[mode]`) has a corresponding cloudborne counterpart (`_c[mode]`) tracked in the `qqcw` array. Cloudborne tracers represent aerosol mass that has been incorporated into cloud droplets via activation scavenging.
+
+In the box model, the cloud fraction is set to zero, so cloudborne species are initialized to zero and remain near zero throughout a standard simulation. Cloud chemistry (`mdo_cloudchem`) is not currently enabled via the namelist. The cloudborne tracers are present in the model state but do not contribute meaningfully to the output in the default configuration.
+
+## MAM4-MOM additional species
+
+When compiled with `MODAL_AERO_4MODE_MOM`, a marine organic matter species (`mom`) is added to each mode:
+
+| Tracer | Mode | Molecular weight (g/mol) |
+|--------|------|--------------------------|
+| `mom_a1` | Accumulation | 250,092.67 |
+| `mom_a2` | Aitken | 250,092.67 |
+| `mom_a3` | Coarse | 250,092.67 |
+| `mom_a4` | Primary carbon | 250,092.67 |
+
+The very large molecular weight reflects a high-molecular-weight marine biopolymer representation. In the namelist, the `mom` mass fraction for each mode is computed implicitly as `1 − sum(all other mass fractions)`, so you do not set it directly. If all specified mass fractions sum to exactly 1.0, no marine organic matter is present.

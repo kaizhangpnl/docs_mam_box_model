@@ -1,0 +1,207 @@
+---
+title: "Installation"
+description: "Install dependencies and build the MAM Box Model on Linux or macOS."
+---
+
+The MAM Box Model is a Fortran program that uses NetCDF for output. You need a Fortran compiler, the NetCDF Fortran library, `make`, and the C preprocessor (`cpp`) before you can build it.
+
+## System requirements
+
+| Requirement | Details |
+|---|---|
+| Operating system | Linux or macOS |
+| Fortran compiler | `gfortran` ≥ 4.9 or Intel `ifort` |
+| NetCDF | NetCDF-Fortran (`libnetcdff`) linked against NetCDF-C (`libnetcdf`) |
+| Build tools | `make`, `cpp` |
+
+<Steps>
+
+<Step title="Install a Fortran compiler">
+
+`gfortran` is the recommended compiler. Install it with your system package manager or load it as an environment module.
+
+<CodeGroup>
+
+```bash Ubuntu / Debian
+sudo apt-get install gfortran
+```
+
+```bash macOS (Homebrew)
+brew install gcc
+# gfortran is included with the GCC formula
+```
+
+```bash HPC cluster (environment modules)
+module load gcc
+# or, if a dedicated module is available:
+module load gfortran
+```
+
+</CodeGroup>
+
+Verify the installation:
+
+```bash
+gfortran --version
+```
+
+<Note>
+  Intel `ifort` is also supported. The `cambox_config.make.in` file includes commented-out lines for `ifort` that you can enable by swapping the `FC` and `FCFLAGS` lines. See [Configure the build](#configure-the-build) below.
+</Note>
+
+</Step>
+
+<Step title="Install NetCDF">
+
+The model links against both the NetCDF-Fortran and NetCDF-C libraries. Install both:
+
+<CodeGroup>
+
+```bash Ubuntu / Debian
+sudo apt-get install libnetcdf-dev libnetcdff-dev
+```
+
+```bash macOS (Homebrew)
+brew install netcdf
+```
+
+```bash HPC cluster (environment modules)
+module load netcdf
+# Some clusters provide separate modules:
+module load netcdf-c netcdf-fortran
+```
+
+</CodeGroup>
+
+After installing, set two environment variables that the `Makefile` depends on:
+
+```bash
+export NETCDF_LIB=/path/to/netcdf/lib
+export NETCDF_INCLUDE=/path/to/netcdf/include
+```
+
+Replace the paths with the actual installation prefix on your system. Common locations:
+
+- **apt-get**: `/usr/lib/x86_64-linux-gnu` and `/usr/include`
+- **Homebrew**: `$(brew --prefix netcdf)/lib` and `$(brew --prefix netcdf)/include`
+- **HPC module**: check `nc-config --libdir` and `nc-config --includedir`
+
+```bash
+export NETCDF_LIB=$(nc-config --libdir)
+export NETCDF_INCLUDE=$(nc-config --includedir)
+```
+
+<Warning>
+  If `NETCDF_LIB` or `NETCDF_INCLUDE` are not set when you run `make`, the linker will fail with errors like `cannot find -lnetcdff` or `netcdf.mod: No such file or directory`. Set these variables before compiling, and add them to your shell's startup file (`.bashrc`, `.bash_profile`, or `.zshrc`) so they persist across sessions.
+</Warning>
+
+</Step>
+
+<Step title="Clone the repository">
+
+```bash
+git clone https://github.com/kaizhangpnl/MAM_box_model.git
+cd MAM_box_model
+```
+
+</Step>
+
+<Step title="Configure the build">
+
+The build configuration lives in `test_drivers/cambox_config.make.in`. This file is copied into the `build/` directory before compilation and is read by the `Makefile`. Its full content is:
+
+```makefile cambox_config.make.in
+#for ifort Compiler
+FC = gfortran
+#FC = ifort
+LDFLAGS = -L${NETCDF_LIB} -lnetcdff -lnetcdf
+LDLIBS =
+# gcc
+   FCFLAGS = -O2 -fno-range-check -ffree-line-length-none \
+             -I${NETCDF_INCLUDE}
+# intel
+#   FCFLAGS = -g  -traceback  -O0  -fpe0  -ftrapuv  -check all  \
+#             -check noarg_temp_created -I${NETCDF_INCLUDE}
+CPP = cpp
+EXE = mam_box_test.exe
+```
+
+The default configuration uses `gfortran` with `-O2` optimization. To switch to Intel `ifort`:
+
+1. Open `test_drivers/cambox_config.make.in` in a text editor.
+2. Comment out the `gfortran` lines and uncomment the `ifort` lines:
+
+```makefile cambox_config.make.in (ifort)
+#FC = gfortran
+FC = ifort
+LDFLAGS = -L${NETCDF_LIB} -lnetcdff -lnetcdf
+LDLIBS =
+# gcc
+#   FCFLAGS = -O2 -fno-range-check -ffree-line-length-none \
+#             -I${NETCDF_INCLUDE}
+# intel
+   FCFLAGS = -g  -traceback  -O0  -fpe0  -ftrapuv  -check all  \
+             -check noarg_temp_created -I${NETCDF_INCLUDE}
+CPP = cpp
+EXE = mam_box_test.exe
+```
+
+<Tip>
+  The commented-out `ifort` flags include aggressive runtime checks (`-check all`, `-ftrapuv`). These are useful for debugging but slow. Remove them or replace with `-O2` for production runs.
+</Tip>
+
+</Step>
+
+<Step title="Build the model">
+
+Create the build and run directories, copy the sources, and compile:
+
+```bash
+mkdir -p build run
+
+cp box_model_utils/* build/
+cp e3sm_src/* build/
+cp e3sm_src_modified/* build/
+cp test_drivers/* build/
+cp Makefile build/
+
+cd build
+make
+```
+
+A successful build compiles each Fortran module in dependency order and then links the final executable. The last line of output looks similar to:
+
+```text
+cd ../run/ ; gfortran -o mam_box_test.exe -O2 ... shr_kind_mod.o ... main.o
+```
+
+The executable `mam_box_test.exe` is placed in the `run/` directory.
+
+<Tip>
+  On HPC clusters, load all required modules before running `make` and ensure `NETCDF_LIB` and `NETCDF_INCLUDE` point to the same NetCDF installation that your loaded modules provide. Mismatches between compiler versions and NetCDF builds are a common source of linker errors.
+</Tip>
+
+</Step>
+
+</Steps>
+
+## Verifying the build
+
+After a successful build, confirm the executable exists:
+
+```bash
+ls -lh run/mam_box_test.exe
+```
+
+Then run it without a namelist to confirm it starts (it will abort because no `namelist` file is present, but the error message confirms the binary is functional):
+
+```bash
+cd run
+./mam_box_test.exe
+```
+
+You should see output from the model's initialization routines before any abort message. If the binary is missing or you see `Exec format error`, the compilation failed silently — re-run `make` and check the full output for error lines.
+
+## Next step
+
+With the model built, follow the [Quick Start](/quickstart) guide to create a namelist and run your first simulation.

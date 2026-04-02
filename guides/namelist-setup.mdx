@@ -1,0 +1,224 @@
+---
+title: "Namelist Setup"
+description: "How to configure the MAM box model namelist file, including all four namelist groups with a complete working example."
+---
+
+The MAM box model reads all run-time configuration from a plain-text Fortran namelist file. The file **must be named `namelist`** (no extension) and must be present in the directory from which you launch the executable.
+
+## File location and format
+
+Create the file in your run directory before executing `mam_box_test.exe`:
+
+```text
+run/
+├── mam_box_test.exe
+└── namelist           ← must be named exactly this
+```
+
+The namelist uses standard Fortran namelist syntax: groups are delimited by `&group_name` ... `/`, variables are assigned with `=`, and inline comments use `!`.
+
+---
+
+## Namelist groups
+
+The file contains four groups, which must appear **in this order**: `&time_input`, `&cntl_input`, `&met_input`, `&chem_input`.
+
+### `&time_input` — Time stepping
+
+Controls the total simulation duration and the number of integration steps.
+
+| Variable    | Type    | Units   | Description                          |
+|-------------|---------|---------|--------------------------------------|
+| `mam_dt`    | integer | seconds | Length of each time step             |
+| `mam_nstep` | integer | —       | Total number of time steps to run    |
+
+The total simulation time is `mam_dt × mam_nstep`. For example, a 30-minute simulation in a single step:
+
+```fortran
+&time_input
+mam_dt    = 1800,
+mam_nstep = 1,
+/
+```
+
+Or the same 30-minute period split into 60 steps of 30 seconds each:
+
+```fortran
+&time_input
+mam_dt    = 30,
+mam_nstep = 60,
+/
+```
+
+<Tip>
+For convergence testing you keep the total time fixed (e.g., 1800 s) and vary `mam_nstep` (and therefore `mam_dt`). See [Convergence Testing](/guides/convergence-testing) for details.
+</Tip>
+
+---
+
+### `&cntl_input` — Process switches
+
+Each flag is an integer: `1` to enable the process, `0` to disable it.
+
+| Variable       | Description                                               |
+|----------------|-----------------------------------------------------------|
+| `mdo_gaschem`    | Simple gas-phase chemistry (SO2 → H2SO4 oxidation)     |
+| `mdo_gasaerexch` | Gas–aerosol exchange (condensation of H2SO4 and SOAG)  |
+| `mdo_rename`     | Mode renaming / aitken-to-accumulation transfer         |
+| `mdo_newnuc`     | New particle nucleation                                  |
+| `mdo_coag`       | Coagulation                                              |
+
+```fortran
+&cntl_input
+mdo_gaschem    = 0,
+mdo_gasaerexch = 1,
+mdo_rename     = 1,
+mdo_newnuc     = 1,
+mdo_coag       = 1,
+/
+```
+
+<Note>
+Cloud chemistry (`mdo_cloudchem`) is hard-coded to zero in the current driver and is not exposed through the namelist. Cloud fraction is set to zero internally.
+</Note>
+
+---
+
+### `&met_input` — Meteorological state
+
+The model runs at a single, fixed atmospheric state for the entire simulation.
+
+| Variable  | Type | Units        | Description                            |
+|-----------|------|--------------|----------------------------------------|
+| `temp`    | real | K            | Air temperature                        |
+| `press`   | real | Pa           | Air pressure                           |
+| `RH_CLEA` | real | dimensionless (0–1) | Relative humidity (clear-sky) |
+
+```fortran
+&met_input
+temp    = 273.,
+press   = 1.e5,
+RH_CLEA = 0.9,
+/
+```
+
+<Tip>
+`RH_CLEA = 0.9` corresponds to 90 % relative humidity, which drives significant water uptake onto hygroscopic aerosols.
+</Tip>
+
+---
+
+### `&chem_input` — Aerosol and gas initial conditions
+
+This group sets the initial number concentrations, mass fractions, and gas-phase mixing ratios for the four MAM4 aerosol modes:
+
+| Mode index | MAM4 name      | Typical size range |
+|------------|----------------|--------------------|
+| 1          | Accumulation   | ~0.1–1 µm         |
+| 2          | Aitken         | ~0.01–0.1 µm      |
+| 3          | Coarse         | ~1–10 µm          |
+| 4          | Primary carbon | ~0.05–0.5 µm      |
+
+#### Number concentrations
+
+| Variable | Units | Mode         |
+|----------|-------|--------------|
+| `numc1`  | #/m³  | Accumulation |
+| `numc2`  | #/m³  | Aitken       |
+| `numc3`  | #/m³  | Coarse       |
+| `numc4`  | #/m³  | Primary carbon |
+
+<Tip>
+Typical continental background values: `numc1 = 1.e8` (accumulation), `numc2 = 1.e9` (Aitken), `numc3 = 1.e5` (coarse), `numc4 = 2.e8` (primary carbon).
+</Tip>
+
+#### Mass fractions
+
+Each variable `mfXXXn` gives the mass fraction of species `XXX` in mode `n`. The remaining mass fraction is automatically assigned to marine organic matter (MOM). The driver aborts with an error message if the sum of mass fractions in any mode exceeds 1.0.
+
+**Mode 1 (accumulation):** `mfso41`, `mfpom1`, `mfsoa1`, `mfbc1`, `mfdst1`, `mfncl1`
+
+**Mode 2 (Aitken):** `mfso42`, `mfsoa2`, `mfncl2`
+
+**Mode 3 (coarse):** `mfdst3`, `mfncl3`, `mfso43`, `mfbc3`, `mfpom3`, `mfsoa3`
+
+**Mode 4 (primary carbon):** `mfpom4`, `mfbc4`
+
+<Warning>
+The sum of mass fractions within each mode must be ≤ 1.0. If the sum exceeds 1.0 in any mode, the model prints an error and stops immediately. For example, for mode 1: `mfso41 + mfpom1 + mfsoa1 + mfbc1 + mfdst1 + mfncl1 ≤ 1.0`.
+</Warning>
+
+#### Gas-phase mixing ratios
+
+| Variable  | Units   | Species                                   |
+|-----------|---------|-------------------------------------------|
+| `qso2`    | mol/mol | SO2 (sulfur dioxide)                      |
+| `qh2so4`  | mol/mol | H2SO4 (sulfuric acid vapor)               |
+| `qsoag`   | mol/mol | SOAG (semi-volatile SOA gas precursor)    |
+
+---
+
+## Complete working example
+
+The following namelist, taken directly from `run_test.csh`, runs a 30-minute simulation (1800 s in a single step) with gas–aerosol exchange, renaming, nucleation, and coagulation all active:
+
+```fortran
+&time_input
+mam_dt         = 1800,
+mam_nstep      = 1,
+/
+&cntl_input
+mdo_gaschem    = 0,
+mdo_gasaerexch = 1,
+mdo_rename     = 1,
+mdo_newnuc     = 1,
+mdo_coag       = 1,
+/
+&met_input
+temp           = 273.,
+press          = 1.e5,
+RH_CLEA        = 0.9,
+/
+&chem_input
+numc1          = 1.e8,    ! unit: #/m3
+numc2          = 1.e9,
+numc3          = 1.e5,
+numc4          = 2.e8,
+!
+! mfABCx: mass fraction of species ABC in mode x.
+!
+! The mass fraction of mom is calculated by
+! 1 - sum(mfABCx). If sum(mfABCx) > 1, an error
+! is issued by the test driver. Number of species
+! ABC in each mode x comes from MAM4 with mom.
+!
+mfso41         = 0.3,
+mfpom1         = 0.,
+mfsoa1         = 0.3,
+mfbc1          = 0.,
+mfdst1         = 0.,
+mfncl1         = 0.4,
+mfso42         = 0.3,
+mfsoa2         = 0.3,
+mfncl2         = 0.4,
+mfdst3         = 0.,
+mfncl3         = 0.4,
+mfso43         = 0.3,
+mfbc3          = 0.,
+mfpom3         = 0.,
+mfsoa3         = 0.3,
+mfpom4         = 0.,
+mfbc4          = 1.,
+qso2           = 1.e-4,
+qh2so4         = 1.e-13,
+qsoag          = 5.e-10,
+/
+```
+
+In this example:
+- Mode 1: 30 % SO4, 30 % SOA, 40 % sea salt — MOM fraction = 0 %
+- Mode 2: 30 % SO4, 30 % SOA, 40 % sea salt — MOM fraction = 0 %
+- Mode 3: 40 % sea salt, 30 % SO4, 30 % SOA — MOM fraction = 0 %
+- Mode 4: 100 % black carbon — MOM fraction = 0 %
+- H2SO4 vapor is initialized near background levels (1 × 10⁻¹³ mol/mol)
+- SOAG is set to 5 × 10⁻¹⁰ mol/mol, a moderate precursor loading

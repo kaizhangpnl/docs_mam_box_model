@@ -1,0 +1,68 @@
+---
+title: "Changelog"
+description: "Version history for the MAM Box Model, including released versions and features in development."
+---
+
+The MAM Box Model follows an incremental versioning scheme. Each release builds on the previous one, adding configuration flexibility, improved I/O, and new test capabilities.
+
+## Released versions
+
+### v1.2 — Current
+
+<Info>This is the version you should use for all new work.</Info>
+
+- Single box setup for isolated aerosol process testing
+- Namelist control for meteorological state and initial conditions for aerosol and gas concentrations
+- Test case for water uptake verification using the bisection method
+
+### v1.1
+
+- NetCDF output format, replacing the original ASCII text output
+- Namelist control to switch individual microphysics processes on or off
+- Convergence test development
+
+### v1.0
+
+<Note>Original version by Richard C. Easter. Establishes the module and data structure shared with E3SM.</Note>
+
+- Initial development of the box model driver
+- Same module and data structure as in E3SM
+- MAM code identical to E3SM version 1
+- Output in ASCII text format
+
+---
+
+## In development
+
+The following features are under active development or testing. They are not yet available in a tagged release.
+
+<AccordionGroup>
+  <Accordion title="Observation-constrained initial conditions">
+    Use GCM NetCDF output as input data, allowing you to initialize the box model directly from E3SM simulation output rather than idealized conditions.
+  </Accordion>
+  <Accordion title="ARM site example data">
+    Example input data files for selected Atmospheric Radiation Measurement (ARM) sites, enabling direct comparison against field observations.
+  </Accordion>
+  <Accordion title="Precision control">
+    Options to control floating-point precision, which will support convergence analysis and performance comparisons across hardware configurations.
+  </Accordion>
+  <Accordion title="Extended test configurations">
+    Additional test drivers covering more combinations of aerosol processes, including operator splitting tests and multi-process integration scenarios.
+  </Accordion>
+  <Accordion title="Sulfur chemistry control">
+    Namelist control for sulfur chemistry setup, allowing you to enable or disable specific chemical pathways independently of other microphysics switches.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Development team
+
+| Version | Contributor |
+|---------|-------------|
+| v1.0 | Richard C. Easter (original version) |
+| v1.1–v1.2 | Hui Wan |
+| v1.1–v1.2 | Jian Sun |
+| v1.1–v1.2 | Kai Zhang |
+
+To report a bug or request a feature, open an issue on the [GitHub repository](https://github.com/kaizhangpnl/MAM_box_model). For direct inquiries, contact Kai Zhang at [kai.zhang@pnnl.gov](mailto:kai.zhang@pnnl.gov).

@@ -1,0 +1,76 @@
+{
+  "projectType": "ai-ml",
+  "projectName": "MAM Box Model",
+  "projectDescription": "An offline box model driver for the Modal Aerosol Module (MAM) in E3SM, enabling isolated testing and intercomparison of aerosol microphysics parameterizations.",
+  "theme": "palm",
+  "primaryColor": "#f6be31",
+  "lightColor": "#7c531c",
+  "darkColor": "#040404",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/aerosol-modes",
+              "concepts/microphysics-processes",
+              "concepts/model-configuration"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/namelist-setup",
+              "guides/running-tests",
+              "guides/output-analysis",
+              "guides/convergence-testing"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/namelist-parameters",
+              "reference/output-variables",
+              "reference/aerosol-species",
+              "reference/mode-configurations"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "resources/changelog",
+              "resources/references"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Same MAM4 aerosol code as used in E3SMv1 — results directly comparable to full model",
+    "Namelist-driven configuration for meteorological state, initial conditions, and process switches",
+    "Toggle individual microphysics processes: gas-aerosol exchange, nucleation, coagulation, renaming, water uptake",
+    "NetCDF output for aerosol size distributions, mixing ratios, and process tendencies",
+    "Support for MAM3, MAM4, MAM4-MOM, and MAM7 mode configurations",
+    "Post-processing scripts and Jupyter notebooks for convergence analysis and visualization"
+  ],
+  "publicApiSurface": [
+    "namelist &time_input — mam_dt, mam_nstep",
+    "namelist &cntl_input — mdo_gaschem, mdo_gasaerexch, mdo_rename, mdo_newnuc, mdo_coag",
+    "namelist &met_input — temp, press, RH_CLEA",
+    "namelist &chem_input — numc1-4, mfso4, mfpom, mfsoa, mfbc, mfdst, mfncl, qso2, qh2so4, qsoag",
+    "Output: mam_output.nc — num_aer, so4_aer, soa_aer, h2so4_gas, soag_gas, dgn_a, dgn_awet, process tendencies",
+    "Build target: mam_box_test.exe (gfortran/ifort, NetCDF required)",
+    "Preprocessor flags: MODAL_AERO_3MODE, MODAL_AERO_4MODE, MODAL_AERO_4MODE_MOM, MODAL_AERO_7MODE, MOSAIC_SPECIES, RAIN_EVAP_TO_COARSE_AERO"
+  ]
+}

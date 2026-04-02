@@ -1,0 +1,55 @@
+---
+title: "MAM Box Model"
+description: "An offline driver for the Modal Aerosol Module — test and intercompare aerosol microphysics parameterizations without running a full climate model."
+---
+
+The MAM Box Model gives you a fast, isolated environment to run the same aerosol microphysics code used in the Energy Exascale Earth System Model (E3SM). Use it to test individual aerosol processes, study numerical convergence, or generate training data for machine learning applications — all without the cost of a full global model simulation.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Build and run your first simulation in minutes.
+  </Card>
+  <Card title="Installation" icon="wrench" href="/installation">
+    Set up dependencies and compile the model.
+  </Card>
+  <Card title="Namelist Setup" icon="sliders" href="/guides/namelist-setup">
+    Configure meteorology, initial conditions, and process switches.
+  </Card>
+  <Card title="Output Analysis" icon="chart-line" href="/guides/output-analysis">
+    Read and visualize NetCDF output with Python.
+  </Card>
+</CardGroup>
+
+## What you can do
+
+<CardGroup cols={2}>
+  <Card title="Aerosol Modes" icon="circle-dot" href="/concepts/aerosol-modes">
+    Understand the modal size distributions used by MAM3, MAM4, and MAM7.
+  </Card>
+  <Card title="Microphysics Processes" icon="atom" href="/concepts/microphysics-processes">
+    Learn about nucleation, coagulation, condensation, water uptake, and more.
+  </Card>
+  <Card title="Namelist Reference" icon="list" href="/reference/namelist-parameters">
+    Full reference for every namelist parameter across all four namelists.
+  </Card>
+  <Card title="Output Variables" icon="database" href="/reference/output-variables">
+    All NetCDF output variables with units and descriptions.
+  </Card>
+</CardGroup>
+
+## How it works
+
+<Steps>
+  <Step title="Install dependencies">
+    Install a Fortran compiler (gfortran or ifort) and the NetCDF library. See [Installation](/installation) for details.
+  </Step>
+  <Step title="Compile the model">
+    Copy source files to a build directory and run `make` to produce `mam_box_test.exe`.
+  </Step>
+  <Step title="Configure your namelist">
+    Create a `namelist` file specifying time stepping, process switches, meteorological state, and aerosol initial conditions.
+  </Step>
+  <Step title="Run and analyze">
+    Execute `./mam_box_test.exe` and load `mam_output.nc` in Python or your preferred NetCDF tool.
+  </Step>
+</Steps>

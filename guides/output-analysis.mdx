@@ -1,0 +1,216 @@
+---
+title: "Output Analysis"
+description: "Description of the mam_output.nc file, all output variables with units, and Python examples for reading and plotting the results."
+---
+
+After each successful run the model writes a NetCDF file named `mam_output.nc` to the run directory. This file contains time series of aerosol state variables and per-process tendency diagnostics for every time step of the simulation.
+
+---
+
+## File structure
+
+The file has two dimensions:
+
+| Dimension | Size          | Description                              |
+|-----------|---------------|------------------------------------------|
+| `nsteps`  | `mam_nstep`   | One record per model time step           |
+| `mode`    | `ntot_amode`  | One record per aerosol mode (4 for MAM4) |
+
+Mode indexing follows the MAM4 convention:
+
+| Index | Mode            |
+|-------|-----------------|
+| 1     | Accumulation    |
+| 2     | Aitken          |
+| 3     | Coarse          |
+| 4     | Primary carbon  |
+
+---
+
+## Output variables
+
+### State variables
+
+| Variable    | Units        | Dimensions       | Description                                          |
+|-------------|--------------|------------------|------------------------------------------------------|
+| `num_aer`   | #/kg-air     | (nsteps, mode)   | Aerosol number concentration                         |
+| `so4_aer`   | kg-aer/kg-air| (nsteps, mode)   | Sulfate aerosol mass mixing ratio                    |
+| `soa_aer`   | kg-aer/kg-air| (nsteps, mode)   | Secondary organic aerosol mass mixing ratio          |
+| `h2so4_gas` | kg-gas/kg-air| (nsteps,)        | Sulfuric acid (H2SO4) gas mass mixing ratio          |
+| `soag_gas`  | kg-gas/kg-air| (nsteps,)        | SOA gas precursor (SOAG) mass mixing ratio           |
+| `dgn_a`     | meter        | (nsteps, mode)   | Dry geometric mean diameter                          |
+| `dgn_awet`  | meter        | (nsteps, mode)   | Wet geometric mean diameter (after water uptake)     |
+
+### Process tendency diagnostics
+
+All tendency variables have units of **mol mol⁻¹ s⁻¹**. Variables with a mode dimension are shape `(nsteps, mode)`; gas-phase tendencies are shape `(nsteps,)`.
+
+#### Condensation–aging tendencies
+
+| Variable                   | Dims           | Description                                    |
+|----------------------------|----------------|------------------------------------------------|
+| `qtend_cond_aging_so4`     | (nsteps, mode) | SO4 tendency from condensation and aging       |
+| `qtend_cond_aging_soa`     | (nsteps, mode) | SOA tendency from condensation and aging       |
+| `qtend_cond_aging_h2so4`   | (nsteps,)      | H2SO4(g) tendency from condensation and aging  |
+| `qtend_cond_aging_soag`    | (nsteps,)      | SOAG tendency from condensation and aging      |
+
+#### Rename (mode transfer) tendencies
+
+| Variable              | Dims           | Description                              |
+|-----------------------|----------------|------------------------------------------|
+| `qtend_rename_so4`    | (nsteps, mode) | SO4 tendency from mode renaming          |
+| `qtend_rename_soa`    | (nsteps, mode) | SOA tendency from mode renaming          |
+| `qtend_rename_h2so4`  | (nsteps,)      | H2SO4(g) tendency from mode renaming     |
+| `qtend_rename_soag`   | (nsteps,)      | SOAG tendency from mode renaming         |
+
+#### Nucleation tendencies
+
+| Variable              | Dims           | Description                              |
+|-----------------------|----------------|------------------------------------------|
+| `qtend_newnuc_so4`    | (nsteps, mode) | SO4 tendency from new particle nucleation|
+| `qtend_newnuc_soa`    | (nsteps, mode) | SOA tendency from new particle nucleation|
+| `qtend_newnuc_h2so4`  | (nsteps,)      | H2SO4(g) tendency from nucleation        |
+| `qtend_newnuc_soag`   | (nsteps,)      | SOAG tendency from nucleation            |
+
+#### Coagulation tendencies
+
+| Variable             | Dims           | Description                               |
+|----------------------|----------------|-------------------------------------------|
+| `qtend_coag_so4`     | (nsteps, mode) | SO4 tendency from coagulation             |
+| `qtend_coag_soa`     | (nsteps, mode) | SOA tendency from coagulation             |
+| `qtend_coag_h2so4`   | (nsteps,)      | H2SO4(g) tendency from coagulation        |
+| `qtend_coag_soag`    | (nsteps,)      | SOAG tendency from coagulation            |
+
+<Note>
+Tendency variables record the instantaneous rate at the end of each timestep, not the integrated change over the step. To compute the total change from a given process over one step, multiply the tendency by `mam_dt`.
+</Note>
+
+---
+
+## Reading the output in Python
+
+<CodeGroup>
+
+```python xarray
+import xarray as xr
+
+ds = xr.open_dataset("mam_output.nc")
+
+# aerosol number concentration: (nsteps, mode)
+num_aer = ds["num_aer"]
+
+# H2SO4 gas mixing ratio: (nsteps,)
+h2so4 = ds["h2so4_gas"]
+
+# dry geometric mean diameter for all modes: (nsteps, mode)
+dgn = ds["dgn_a"]
+
+print(ds)
+ds.close()
+```
+
+```python netCDF4
+import netCDF4 as nc
+import numpy as np
+
+with nc.Dataset("mam_output.nc") as ds:
+    num_aer  = ds.variables["num_aer"][:]   # shape: (nsteps, mode)
+    so4_aer  = ds.variables["so4_aer"][:]
+    h2so4    = ds.variables["h2so4_gas"][:] # shape: (nsteps,)
+    dgn_a    = ds.variables["dgn_a"][:]     # shape: (nsteps, mode)
+    dgn_awet = ds.variables["dgn_awet"][:]
+
+    nsteps = ds.dimensions["nsteps"].size
+    nmodes = ds.dimensions["mode"].size
+
+print(f"Steps: {nsteps}, Modes: {nmodes}")
+```
+
+</CodeGroup>
+
+---
+
+## Plotting aerosol number concentration
+
+The following example plots the evolution of number concentration for each mode over time, using the namelist timestep to construct a time axis in minutes:
+
+```python
+import xarray as xr
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Load output and namelist parameters
+ds      = xr.open_dataset("mam_output.nc")
+num_aer = ds["num_aer"].values   # (#/kg-air), shape (nsteps, mode)
+nsteps  = num_aer.shape[0]
+
+# Set mam_dt to match your namelist; adjust as needed
+mam_dt  = 30   # seconds per step
+
+time_min = np.arange(1, nsteps + 1) * mam_dt / 60.0
+
+mode_labels = ["Accumulation", "Aitken", "Coarse", "Primary carbon"]
+colors      = ["royalblue", "lightseagreen", "orchid", "orangered"]
+
+fig, ax = plt.subplots(figsize=(8, 4))
+for m in range(num_aer.shape[1]):
+    ax.plot(time_min, num_aer[:, m], label=mode_labels[m], color=colors[m])
+
+ax.set_xlabel("Time (minutes)")
+ax.set_ylabel("Number concentration (#/kg-air)")
+ax.set_title("Aerosol number concentration by mode")
+ax.legend()
+plt.tight_layout()
+plt.savefig("num_aer_timeseries.png", dpi=150)
+plt.show()
+
+ds.close()
+```
+
+---
+
+## Plotting particle diameter evolution
+
+Dry and wet geometric mean diameters are useful for diagnosing water uptake and size redistribution:
+
+```python
+import xarray as xr
+import matplotlib.pyplot as plt
+import numpy as np
+
+ds       = xr.open_dataset("mam_output.nc")
+dgn_a    = ds["dgn_a"].values    * 1e6   # convert m → µm
+dgn_awet = ds["dgn_awet"].values * 1e6
+nsteps   = dgn_a.shape[0]
+mam_dt   = 30
+time_min = np.arange(1, nsteps + 1) * mam_dt / 60.0
+
+mode_labels = ["Accumulation", "Aitken", "Coarse", "Primary carbon"]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4), sharey=False)
+for m in range(dgn_a.shape[1]):
+    axes[0].plot(time_min, dgn_a[:, m],    label=mode_labels[m])
+    axes[1].plot(time_min, dgn_awet[:, m], label=mode_labels[m])
+
+for ax, title in zip(axes, ["Dry diameter (µm)", "Wet diameter (µm)"]):
+    ax.set_xlabel("Time (minutes)")
+    ax.set_ylabel("Geometric mean diameter (µm)")
+    ax.set_title(title)
+    ax.legend()
+
+plt.tight_layout()
+plt.savefig("diameter_evolution.png", dpi=150)
+plt.show()
+
+ds.close()
+```
+
+---
+
+## Jupyter notebook
+
+The `postprocess/` directory contains a Jupyter notebook (`postprocess.ipynb`) with pre-built analysis workflows, including convergence diagnostics and multi-run comparisons. The supporting Python scripts in `postprocess/postprocess_scripts/` (including `plot_conden_convergence.py`) provide additional utilities for convergence analysis.
+
+<Tip>
+Start with the Jupyter notebook if you want a guided tour of the output. Use the raw Python examples above when you need to script batch processing of multiple runs.
+</Tip>

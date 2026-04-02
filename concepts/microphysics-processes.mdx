@@ -1,0 +1,189 @@
+---
+title: "Microphysics processes"
+description: "The aerosol microphysics processes available in the MAM box model, how each is controlled by a namelist flag, and how they are coupled within a single timestep."
+---
+
+## Overview
+
+Each timestep the box model applies a sequence of aerosol microphysics calculations to a single atmospheric column with fixed meteorology. You can enable or disable most processes independently using integer flags in the `&cntl_input` namelist group.
+
+Two processes — particle size calculation (`calcsize`) and water uptake — run unconditionally every timestep and have no namelist switch.
+
+The processes run in this fixed order each timestep:
+
+1. `calcsize` — particle size (always on)
+2. Water uptake (always on)
+3. Gas chemistry (`mdo_gaschem`)
+4. Cloud chemistry (`mdo_cloudchem` — currently hardcoded to 0)
+5. Gas–aerosol exchange / condensation (`mdo_gasaerexch`)
+6. New particle formation (`mdo_newnuc`)
+7. Coagulation (`mdo_coag`)
+8. Mode renaming (`mdo_rename`)
+
+This sequential arrangement is a **first-order operator splitting** scheme: each process sees the state left by the previous one, and all processes share the same timestep `mam_dt`.
+
+<Info>
+  Because processes are coupled sequentially rather than simultaneously, the operator splitting error decreases with shorter timesteps. The box model is well suited to convergence studies that vary `mam_dt` while holding the total integration time fixed — see [Convergence Testing](/guides/convergence-testing).
+</Info>
+
+## Process details
+
+<AccordionGroup>
+  <Accordion title="Particle size calculation (calcsize) — always on">
+    **What it does:** Computes the current geometric mean dry diameter `dgn_a` for each mode from the prognostic mass and number mixing ratios. The diameter is then clipped to the mode's allowed bounds (`dgnumlo_amode`, `dgnumhi_amode`). This step also handles the Aitken-to-accumulation transfer when Aitken-mode particles grow beyond the Aitken upper size limit.
+
+    **Controlled by:** No namelist switch — `calcsize` runs unconditionally at the start of every timestep.
+
+    **Fortran routine:** `modal_aero_calcsize_sub` (in `modal_aero_calcsize.F90`)
+
+    **Key output:** Updated `dgncur_a` (dry diameter, m) used by subsequent processes.
+  </Accordion>
+
+  <Accordion title="Water uptake — always on">
+    **What it does:** Computes the hygroscopic growth of each mode at the ambient relative humidity. The wet diameter `dgncur_awet`, the aerosol water content `qaerwat`, and the wet bulk density `wetdens` are all updated. Hygroscopic growth is calculated using a κ-Köhler approach based on the volume-weighted hygroscopicity of the species within each mode.
+
+    **Controlled by:** No namelist switch — water uptake runs unconditionally after `calcsize` each timestep.
+
+    **Fortran routine:** `modal_aero_wateruptake_dr` (in `modal_aero_wateruptake.F90`)
+
+    **Key output:** `dgncur_awet` (wet diameter, m), `qaerwat` (aerosol water, kg kg⁻¹), `wetdens` (kg m⁻³).
+  </Accordion>
+
+  <Accordion title="Gas chemistry (mdo_gaschem)">
+    **What it does:** Applies simple gas-phase chemistry that converts SO₂ to H₂SO₄ via OH oxidation. This is a linearized, single-step parameterization — it does not solve a full chemical mechanism. The SO₂ lifetime is set to a fixed e-folding timescale (`tau_gaschem_simple = 3.0 × 10⁵ s`, roughly a global daytime average).
+
+    When `mdo_gaschem = 0`, the model instead adds a small constant increment to H₂SO₄ each timestep (`1 × 10⁻¹⁶ mol mol⁻¹ per second`) to prevent the nucleation and condensation routines from starving.
+
+    **Namelist flag:** `mdo_gaschem` in `&cntl_input`
+
+    ```text
+    mdo_gaschem = 1   ! enable simplified SO2 → H2SO4 chemistry
+    mdo_gaschem = 0   ! disable; use a constant H2SO4 production rate instead
+    ```
+
+    **Fortran routine:** `gaschem_simple_sub` (in `gaschem_simple.F90`)
+
+    **Tracers affected:** `SO2`, `H2SO4`
+  </Accordion>
+
+  <Accordion title="Cloud chemistry (mdo_cloudchem) — currently disabled">
+    **What it does:** Would apply aqueous-phase sulfate chemistry within cloud droplets (SO₂ oxidation by H₂O₂ and O₃ in the liquid phase), updating the cloud-borne aerosol array `qqcw`.
+
+    **Current status:** `mdo_cloudchem` is hardcoded to `0` in `driver.F90` and cannot be enabled via the namelist. The cloud fraction is also set to zero in the current driver (`cld = 0`).
+
+    **Status:** Cloud chemistry is not currently configurable from the namelist. The cloud fraction is also fixed at zero in the current driver, so aqueous-phase chemistry has no effect on any simulation run today.
+
+    <Warning>
+      Do not set `mdo_cloudchem` in your namelist. It is not read from the `&cntl_input` group and has no effect on the simulation.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Gas–aerosol exchange / condensation (mdo_gasaerexch)">
+    **What it does:** Transfers H₂SO₄ and secondary organic aerosol gas (SOAG) from the gas phase onto existing aerosol particles by condensation. The condensation rate depends on particle surface area, the gas-phase diffusivity, and the accommodation coefficient. H₂SO₄ uptake onto aerosol is treated using the option controlled by `gaexch_h2so4_uptake_optaa` (default: 2 — production and loss solved together).
+
+    Condensation of H₂SO₄ drives the aging of Aitken-mode particles: as sulfate accumulates, particles grow toward and eventually across the Aitken–accumulation boundary (handled by mode renaming).
+
+    **Namelist flag:** `mdo_gasaerexch` in `&cntl_input`
+
+    ```text
+    mdo_gasaerexch = 1   ! enable condensation of H2SO4 and SOAG onto aerosol
+    mdo_gasaerexch = 0   ! disable
+    ```
+
+    **Fortran routine:** `modal_aero_amicphys_intr` (in `modal_aero_amicphys.F90`)
+
+    **Tracers affected:** `H2SO4`, `SOAG`, `so4_a1`–`so4_a4`, `soa_a1`–`soa_a3`
+  </Accordion>
+
+  <Accordion title="New particle formation / nucleation (mdo_newnuc)">
+    **What it does:** Computes the rate at which new, nanometre-sized sulfate particles nucleate from the gas phase and adds them to the Aitken mode. The parameterization uses the H₂SO₄ vapour concentration after gas–aerosol exchange to determine the binary homogeneous nucleation rate (H₂SO₄–H₂O system) using the approach of Kerminen and Laaksonen.
+
+    The H₂SO₄ concentration used for nucleation is controlled by `newnuc_h2so4_conc_optaa` (default: 2 — uses the average H₂SO₄ computed inside `mam_gasaerexch_1subcol`).
+
+    **Namelist flag:** `mdo_newnuc` in `&cntl_input`
+
+    ```text
+    mdo_newnuc = 1   ! enable new particle formation
+    mdo_newnuc = 0   ! disable
+    ```
+
+    **Fortran routine:** `modal_aero_amicphys_intr` → `mam_newnuc_1subcol` (in `modal_aero_newnuc.F90`)
+
+    **Tracers affected:** `H2SO4`, `so4_a2`, `num_a2` (nucleated particles enter the Aitken mode)
+  </Accordion>
+
+  <Accordion title="Coagulation (mdo_coag)">
+    **What it does:** Simulates the collision and coalescence of aerosol particles. When two particles collide they merge, reducing particle number while conserving mass. Coagulation is most significant for small particles (Aitken and accumulation modes) and drives the transfer of Aitken-mode number into the accumulation mode over timescales of hours to days.
+
+    The box model computes Brownian coagulation coefficients for each pair of modes based on current particle size, temperature, and pressure.
+
+    **Namelist flag:** `mdo_coag` in `&cntl_input`
+
+    ```text
+    mdo_coag = 1   ! enable coagulation
+    mdo_coag = 0   ! disable
+    ```
+
+    **Fortran routine:** `modal_aero_amicphys_intr` → `mam_coag_1subcolumn` (in `modal_aero_coag.F90`)
+
+    **Tracers affected:** `num_a1`, `num_a2`, and the mass species in both modes
+  </Accordion>
+
+  <Accordion title="Mode renaming (mdo_rename)">
+    **What it does:** Transfers mass and number between modes when the geometric mean diameter computed from the current state falls outside the allowed diameter bounds for a mode. The primary transfer relevant to most simulations is Aitken → accumulation: as condensation and coagulation grow Aitken particles, renaming moves the excess into the accumulation mode to maintain physically consistent size ranges.
+
+    This process is essential for correctly representing the aging of carbonaceous and sulfate aerosol.
+
+    **Namelist flag:** `mdo_rename` in `&cntl_input`
+
+    ```text
+    mdo_rename = 1   ! enable mode renaming
+    mdo_rename = 0   ! disable
+    ```
+
+    **Fortran routine:** `modal_aero_amicphys_intr` → `modal_aero_rename_sub` (in `modal_aero_rename.F90`)
+
+    **Tracers affected:** All mass species and number tracers in the Aitken, accumulation, and primary carbon modes
+  </Accordion>
+</AccordionGroup>
+
+## Namelist summary
+
+All process switches go in the `&cntl_input` namelist group:
+
+```text
+&cntl_input
+mdo_gaschem    = 1,   ! 0 = off, 1 = on
+mdo_gasaerexch = 1,   ! 0 = off, 1 = on
+mdo_newnuc     = 1,   ! 0 = off, 1 = on
+mdo_coag       = 1,   ! 0 = off, 1 = on
+mdo_rename     = 1,   ! 0 = off, 1 = on
+/
+```
+
+<Tip>
+  To isolate a single process, set all flags to `0` except the one you want to study. For example, set `mdo_gasaerexch = 1` with all others `0` to study condensation alone.
+</Tip>
+
+## Timestep ordering diagram
+
+The diagram below shows the call order within a single timestep. Dashed boxes indicate processes that can be switched off:
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│  Start of timestep (istep)                                  │
+│                                                             │
+│  1. calcsize          ← always runs                         │
+│  2. water uptake      ← always runs                         │
+│  3. [gas chemistry]   ← mdo_gaschem                         │
+│  4. [cloud chemistry] ← hardcoded OFF                       │
+│  5. [gasaerexch  ]    ← mdo_gasaerexch  ┐                   │
+│  6. [nucleation  ]    ← mdo_newnuc      │  called together  │
+│  7. [coagulation ]    ← mdo_coag        │  via amicphys     │
+│  8. [renaming    ]    ← mdo_rename      ┘                   │
+│                                                             │
+│  → write output variables to mam_output.nc                  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+Processes 5–8 are all routed through `modal_aero_amicphys_intr`, which applies them sequentially using their individual flags. Each process updates the volume mixing ratio arrays (`vmr`, `vmrcw`) in place before the next process runs.

@@ -1,0 +1,309 @@
+---
+title: "Namelist parameters"
+description: "Complete reference for all four Fortran namelist groups used to configure a MAM box model run."
+---
+
+The model reads a plain-text file named `namelist` at run time. The file contains four namelists that must appear in order: `&time_input`, `&cntl_input`, `&met_input`, and `&chem_input`. Each namelist is terminated with a `/`.
+
+## &time_input
+
+Controls the simulation length and time resolution.
+
+<ParamField path="mam_dt" type="integer" required>
+  Model time step in seconds. Together with `mam_nstep`, this determines the total simulated duration (`mam_dt × mam_nstep` seconds). Use a value that divides evenly into 1800 s when comparing with the standard test suite.
+
+  Example: `1800`
+</ParamField>
+
+<ParamField path="mam_nstep" type="integer" required>
+  Number of time steps to advance. The simulation runs for exactly this many iterations.
+
+  Example: `1`
+</ParamField>
+
+## &cntl_input
+
+Enables or disables individual aerosol microphysics processes. Each flag accepts `0` (disabled) or `1` (enabled).
+
+<ParamField path="mdo_gaschem" type="integer" default="0">
+  Enable the simple gas-phase chemistry module, which converts SO₂ to H₂SO₄ using a first-order decay with a fixed timescale (~3 × 10⁵ s). When disabled, a small constant H₂SO₄ production rate (`1 × 10⁻¹⁶ mol mol⁻¹ per second`) is applied instead.
+
+  Valid values: `0` (off) or `1` (on)
+</ParamField>
+
+<ParamField path="mdo_gasaerexch" type="integer" required>
+  Enable gas–aerosol exchange, the condensation of H₂SO₄ and SOAG vapor onto existing aerosol surfaces. This is the primary growth mechanism for accumulation- and aitken-mode particles.
+
+  Valid values: `0` or `1`
+
+  Example: `1`
+</ParamField>
+
+<ParamField path="mdo_rename" type="integer" required>
+  Enable mode renaming, which transfers particle mass and number between the aitken and accumulation modes when the aitken mode grows large enough to be reclassified.
+
+  Valid values: `0` or `1`
+
+  Example: `1`
+</ParamField>
+
+<ParamField path="mdo_newnuc" type="integer" required>
+  Enable new particle nucleation. The model uses the binary H₂SO₄–H₂O nucleation scheme. Nucleation competes with condensation for gas-phase H₂SO₄.
+
+  Valid values: `0` or `1`
+
+  Example: `1`
+</ParamField>
+
+<ParamField path="mdo_coag" type="integer" required>
+  Enable coagulation between aerosol modes (primarily aitken–aitken and aitken–accumulation collisions).
+
+  Valid values: `0` or `1`
+
+  Example: `1`
+</ParamField>
+
+## &met_input
+
+Sets the ambient meteorological state. The box model uses a single, homogeneous air parcel, so these values are applied uniformly.
+
+<ParamField path="temp" type="real" required>
+  Atmospheric temperature in Kelvin. Affects gas-phase reaction rates, saturation vapor pressures, and water uptake by aerosols.
+
+  Example: `273.0`
+</ParamField>
+
+<ParamField path="press" type="real" required>
+  Atmospheric pressure in Pascals. Used to compute air density and convert between mixing ratio units.
+
+  Example: `1.e5`
+</ParamField>
+
+<ParamField path="RH_CLEA" type="real" required>
+  Clear-sky relative humidity, expressed as a fraction between 0 and 1. Controls water uptake and the wet diameter of each aerosol mode.
+
+  Valid range: `0.0`–`1.0`
+
+  Example: `0.9`
+</ParamField>
+
+## &chem_input
+
+Sets the initial aerosol and gas-phase composition of the air parcel.
+
+### Aerosol number concentrations
+
+<ParamField path="numc1" type="real" required>
+  Accumulation mode (mode 1) number concentration in #/m³.
+
+  Example: `1.e8`
+</ParamField>
+
+<ParamField path="numc2" type="real" required>
+  Aitken mode (mode 2) number concentration in #/m³.
+
+  Example: `1.e9`
+</ParamField>
+
+<ParamField path="numc3" type="real" required>
+  Coarse mode (mode 3) number concentration in #/m³.
+
+  Example: `1.e5`
+</ParamField>
+
+<ParamField path="numc4" type="real" required>
+  Primary carbon mode (mode 4) number concentration in #/m³. Only used when compiled with `MODAL_AERO_4MODE` or `MODAL_AERO_4MODE_MOM`.
+
+  Example: `2.e8`
+</ParamField>
+
+### Mass fractions — mode 1 (accumulation)
+
+Mass fractions are dimensionless values between 0 and 1. They specify the initial composition of each mode. Any residual mass (1 minus the sum of all specified fractions) is assigned to marine organic matter (`mom_a1`) in the MAM4-MOM configuration.
+
+<Warning>
+  The mass fractions within each mode must sum to **≤ 1.0**. If the sum exceeds 1.0, the model prints an error message and aborts immediately.
+</Warning>
+
+<ParamField path="mfso41" type="real" required>
+  Sulfate (`so4_a1`) mass fraction in mode 1.
+
+  Example: `0.3`
+</ParamField>
+
+<ParamField path="mfpom1" type="real" required>
+  Primary organic matter (`pom_a1`) mass fraction in mode 1.
+
+  Example: `0.0`
+</ParamField>
+
+<ParamField path="mfsoa1" type="real" required>
+  Secondary organic aerosol (`soa_a1`) mass fraction in mode 1.
+
+  Example: `0.3`
+</ParamField>
+
+<ParamField path="mfbc1" type="real" required>
+  Black carbon (`bc_a1`) mass fraction in mode 1.
+
+  Example: `0.0`
+</ParamField>
+
+<ParamField path="mfdst1" type="real" required>
+  Dust (`dst_a1`) mass fraction in mode 1.
+
+  Example: `0.0`
+</ParamField>
+
+<ParamField path="mfncl1" type="real" required>
+  Sea salt / NaCl (`ncl_a1`) mass fraction in mode 1.
+
+  Example: `0.4`
+</ParamField>
+
+### Mass fractions — mode 2 (aitken)
+
+<ParamField path="mfso42" type="real" required>
+  Sulfate (`so4_a2`) mass fraction in mode 2.
+
+  Example: `0.3`
+</ParamField>
+
+<ParamField path="mfsoa2" type="real" required>
+  Secondary organic aerosol (`soa_a2`) mass fraction in mode 2.
+
+  Example: `0.3`
+</ParamField>
+
+<ParamField path="mfncl2" type="real" required>
+  Sea salt / NaCl (`ncl_a2`) mass fraction in mode 2.
+
+  Example: `0.4`
+</ParamField>
+
+### Mass fractions — mode 3 (coarse)
+
+<ParamField path="mfdst3" type="real" required>
+  Dust (`dst_a3`) mass fraction in mode 3.
+
+  Example: `0.0`
+</ParamField>
+
+<ParamField path="mfncl3" type="real" required>
+  Sea salt / NaCl (`ncl_a3`) mass fraction in mode 3.
+
+  Example: `0.4`
+</ParamField>
+
+<ParamField path="mfso43" type="real" required>
+  Sulfate (`so4_a3`) mass fraction in mode 3.
+
+  Example: `0.3`
+</ParamField>
+
+<ParamField path="mfbc3" type="real" required>
+  Black carbon (`bc_a3`) mass fraction in mode 3.
+
+  Example: `0.0`
+</ParamField>
+
+<ParamField path="mfpom3" type="real" required>
+  Primary organic matter (`pom_a3`) mass fraction in mode 3.
+
+  Example: `0.0`
+</ParamField>
+
+<ParamField path="mfsoa3" type="real" required>
+  Secondary organic aerosol (`soa_a3`) mass fraction in mode 3.
+
+  Example: `0.3`
+</ParamField>
+
+### Mass fractions — mode 4 (primary carbon)
+
+<ParamField path="mfpom4" type="real" required>
+  Primary organic matter (`pom_a4`) mass fraction in mode 4.
+
+  Example: `0.0`
+</ParamField>
+
+<ParamField path="mfbc4" type="real" required>
+  Black carbon (`bc_a4`) mass fraction in mode 4.
+
+  Example: `1.0`
+</ParamField>
+
+### Gas mixing ratios
+
+<ParamField path="qso2" type="real" required>
+  SO₂ gas mixing ratio in mol/mol.
+
+  Example: `1.e-4`
+</ParamField>
+
+<ParamField path="qh2so4" type="real" required>
+  H₂SO₄ gas mixing ratio in mol/mol. This is a trace-level initial condition; the model will evolve it via gas chemistry and gas–aerosol exchange.
+
+  Example: `1.e-13`
+</ParamField>
+
+<ParamField path="qsoag" type="real" required>
+  SOA precursor gas (SOAG) mixing ratio in mol/mol.
+
+  Example: `5.e-10`
+</ParamField>
+
+---
+
+## Complete example namelist
+
+The following namelist replicates the configuration used in the standard convergence test from `run_test.csh`:
+
+```fortran namelist
+&time_input
+mam_dt         = 1800,
+mam_nstep      = 1,
+/
+&cntl_input
+mdo_gaschem    = 0,
+mdo_gasaerexch = 1,
+mdo_rename     = 1,
+mdo_newnuc     = 1,
+mdo_coag       = 1,
+/
+&met_input
+temp           = 273.,
+press          = 1.e5,
+RH_CLEA        = 0.9,
+/
+&chem_input
+numc1          = 1.e8,
+numc2          = 1.e9,
+numc3          = 1.e5,
+numc4          = 2.e8,
+mfso41         = 0.3,
+mfpom1         = 0.,
+mfsoa1         = 0.3,
+mfbc1          = 0.,
+mfdst1         = 0.,
+mfncl1         = 0.4,
+mfso42         = 0.3,
+mfsoa2         = 0.3,
+mfncl2         = 0.4,
+mfdst3         = 0.,
+mfncl3         = 0.4,
+mfso43         = 0.3,
+mfbc3          = 0.,
+mfpom3         = 0.,
+mfsoa3         = 0.3,
+mfpom4         = 0.,
+mfbc4          = 1.,
+qso2           = 1.e-4,
+qh2so4         = 1.e-13,
+qsoag          = 5.e-10,
+/
+```
+
+<Note>
+  Fortran inline comments (`!`) are valid inside namelist files. You can annotate your values to document units or choices without affecting the parse.
+</Note>

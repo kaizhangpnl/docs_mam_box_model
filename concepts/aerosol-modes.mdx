@@ -1,0 +1,153 @@
+---
+title: "Aerosol modes"
+description: "How MAM represents the aerosol size distribution using a set of lognormal modes, and which chemical species each mode carries in the MAM3, MAM4, MAM4-MOM, and MAM7 configurations."
+---
+
+## Modal aerosol representation
+
+Instead of tracking the full continuous size distribution of atmospheric aerosol particles, MAM approximates it as a superposition of a small number of **lognormal modes**. Each mode represents a population of particles with a characteristic size range and a fixed geometric standard deviation (σ_g).
+
+Within each mode, the number concentration N and the mass mixing ratio of each species evolve as prognostic variables. The geometric mean diameter d_gn is diagnosed from the current volume (mass) and number, subject to lower and upper bounds:
+
+```text
+dgnumlo_amode(m) ≤ d_gn ≤ dgnumhi_amode(m)
+```
+
+This approach allows MAM to track the key microphysical processes — nucleation, condensation, coagulation, and water uptake — at a fraction of the computational cost of a sectional model.
+
+## Species naming convention
+
+MAM names aerosol species using the pattern `<species>_a<mode>`, where:
+
+- `<species>` is a three-letter abbreviation (e.g., `so4` = sulfate, `pom` = primary organic matter)
+- `_a` denotes interstitial (clear-air) aerosol
+- `<mode>` is the mode index number
+
+| Index | Mode name | Role |
+|-------|-----------|------|
+| 1 | accumulation (`accum`) | Main mode for aged, internally mixed aerosol |
+| 2 | Aitken (`aitken`) | Freshly nucleated and condensation-grown particles |
+| 3 | coarse (`coarse`) | Dust, sea salt, and large accumulation-mode particles |
+| 4 | primary carbon (`primary_carbon`) | Fresh combustion emissions (MAM4 and above only) |
+
+`num_a<mode>` carries the particle number concentration for each mode.
+
+## Supported configurations
+
+Four configurations are available, selected at compile time via a preprocessor flag.
+
+<Tabs>
+  <Tab title="MAM3">
+    **Three-mode configuration** — the minimal representation used in CAM5 (Liu et al., 2012).
+
+    Compile flag: `-DMODAL_AERO_3MODE`
+
+    | Mode | Index | Species |
+    |------|-------|---------|
+    | Accumulation | 1 | `so4_a1`, `pom_a1`, `soa_a1`, `bc_a1`, `ncl_a1`, `dst_a1`, `num_a1` |
+    | Aitken | 2 | `so4_a2`, `soa_a2`, `ncl_a2`, `num_a2` |
+    | Coarse | 3 | `dst_a3`, `ncl_a3`, `so4_a3`, `num_a3` |
+
+    **Gas-phase tracers:** `H2SO4`, `SO2`, `DMS`, `SOAG`, `H2O2`
+
+    <Note>
+      MAM3 merges all fresh carbonaceous emissions into the accumulation mode and has no separate primary carbon mode. This simplification reduces accuracy for BC and POM lifecycle studies.
+    </Note>
+  </Tab>
+  <Tab title="MAM4">
+    **Four-mode configuration** — adds a dedicated primary carbon mode for improved treatment of fresh combustion emissions (Liu et al., 2016).
+
+    Compile flag: `-DMODAL_AERO_4MODE`
+
+    | Mode | Index | Species |
+    |------|-------|---------|
+    | Accumulation | 1 | `so4_a1`, `pom_a1`, `soa_a1`, `bc_a1`, `ncl_a1`, `dst_a1`, `num_a1` |
+    | Aitken | 2 | `so4_a2`, `soa_a2`, `ncl_a2`, `num_a2` |
+    | Coarse | 3 | `dst_a3`, `ncl_a3`, `so4_a3`, `num_a3` |
+    | Primary carbon | 4 | `pom_a4`, `bc_a4`, `num_a4` |
+
+    **Gas-phase tracers:** `H2SO4`, `SO2`, `DMS`, `SOAG`, `H2O2`
+  </Tab>
+  <Tab title="MAM4-MOM">
+    **Four-mode configuration with marine organic matter** — extends MAM4 by adding the marine organic matter (`mom`) species to every mode. This configuration is used for studies involving marine biogenic aerosol.
+
+    Compile flag: `-DMODAL_AERO_4MODE_MOM`
+
+    | Mode | Index | Species |
+    |------|-------|---------|
+    | Accumulation | 1 | `so4_a1`, `pom_a1`, `soa_a1`, `bc_a1`, `ncl_a1`, `dst_a1`, `mom_a1`, `num_a1` |
+    | Aitken | 2 | `so4_a2`, `soa_a2`, `ncl_a2`, `mom_a2`, `num_a2` |
+    | Coarse | 3 | `dst_a3`, `ncl_a3`, `so4_a3`, `mom_a3`, `num_a3` |
+    | Primary carbon | 4 | `pom_a4`, `bc_a4`, `mom_a4`, `num_a4` |
+
+    **Gas-phase tracers:** `H2SO4`, `SO2`, `DMS`, `SOAG`, `H2O2`
+
+    <Note>
+      In MAM4-MOM, the mass fraction of `mom` in each mode is computed implicitly as `1 − Σ(mfABCx)`. If the sum of the explicitly specified mass fractions exceeds 1.0, the model aborts with an error.
+    </Note>
+  </Tab>
+  <Tab title="MAM7">
+    **Seven-mode configuration** — splits the coarse mode into separate dust and sea-salt modes, and separates the Aitken mode in a similar fashion. Provides a more detailed representation of coarse-mode aerosol.
+
+    Compile flag: `-DMODAL_AERO_7MODE`
+
+    | Mode | Index | Name | Species |
+    |------|-------|------|---------|
+    | Accumulation | 1 | `accum` | `so4_a1`, `nh4_a1`, `pom_a1`, `soa_a1`, `bc_a1`, `ncl_a1`, `num_a1` |
+    | Aitken | 2 | `aitken` | `so4_a2`, `nh4_a2`, `soa_a2`, `ncl_a2`, `num_a2` |
+    | Primary carbon | 3 | `primary_carbon` | `pom_a3`, `bc_a3`, `num_a3` |
+    | Fine sea salt | 4 | `fine_seasalt` | `ncl_a4`, `so4_a4`, `nh4_a4`, `num_a4` |
+    | Fine dust | 5 | `fine_dust` | `dst_a5`, `so4_a5`, `nh4_a5`, `num_a5` |
+    | Coarse sea salt | 6 | `coarse_seasalt` | `ncl_a6`, `so4_a6`, `nh4_a6`, `num_a6` |
+    | Coarse dust | 7 | `coarse_dust` | `dst_a7`, `so4_a7`, `nh4_a7`, `num_a7` |
+
+    **Gas-phase tracers:** `H2SO4`, `SO2`, `DMS`, `NH3`, `SOAG`, `H2O2`
+  </Tab>
+</Tabs>
+
+## Mode size parameters
+
+Each mode has a fixed geometric standard deviation and a range of allowed geometric mean diameters. The defaults set in `modal_aero_initialize_data` for MAM4 are:
+
+| Mode | d_gn default (μm) | d_gn lower bound (μm) | d_gn upper bound (μm) | σ_g |
+|------|-------------------|-----------------------|-----------------------|-----|
+| Accumulation (1) | 0.11 | 0.0535 | 0.44 | 1.8 |
+| Aitken (2) | 0.026 | 0.0087 | 0.052 | 1.6 |
+| Coarse (3) | 2.0 | 1.0 | 4.0 | 1.8 |
+| Primary carbon (4) | 0.05 | 0.01 | 0.1 | 1.6 |
+
+<Tip>
+  The diameter bounds prevent unphysical overlap between modes. Mode renaming transfers mass and number across mode boundaries when `d_gn` would otherwise fall outside these limits — see [Microphysics Processes](/concepts/microphysics-processes) for details.
+</Tip>
+
+## Aerosol species key
+
+| Abbreviation | Full name | Density (kg m⁻³) |
+|---|---|---|
+| `so4` | Sulfate | 1770 |
+| `pom` | Primary organic matter | 1000 |
+| `soa` | Secondary organic aerosol | 1000 |
+| `bc` | Black carbon | 1700 |
+| `ncl` | Sea salt (NaCl) | 1900 |
+| `dst` | Mineral dust | 2600 |
+| `mom` | Marine organic matter | ~1000 (MAM4-MOM only) |
+| `nh4` | Ammonium | 1770 (MAM7 only) |
+| `num` | Particle number | — |
+
+## Selecting a configuration at compile time
+
+The aerosol mode configuration is chosen by setting a preprocessor flag in `cambox_config.cpp.in` before compiling. Only one flag should be active at a time:
+
+```makefile
+# In cambox_config.cpp.in — set exactly one flag:
+CPPFLAGS = -DMODAL_AERO_3MODE
+# CPPFLAGS = -DMODAL_AERO_4MODE
+# CPPFLAGS = -DMODAL_AERO_4MODE_MOM
+# CPPFLAGS = -DMODAL_AERO_7MODE
+```
+
+The flag controls the total number of modes (`ntot_amode`), the species lists, and the total tracer count (`pcnst`) throughout the entire codebase via `#if` conditionals in `modal_aero_data.F90` and `driver.F90`.
+
+<Warning>
+  You must recompile the model from scratch whenever you change the preprocessor flag. The compiled executable is specific to one aerosol mode configuration.
+</Warning>

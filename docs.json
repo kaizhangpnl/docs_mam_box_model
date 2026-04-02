@@ -1,0 +1,71 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "palm",
+  "name": "MAM Box Model",
+  "colors": {
+    "primary": "#f6be31",
+    "light": "#7c531c",
+    "dark": "#040404"
+  },
+  "favicon": "https://media.brand.dev/b64782f9-3020-4bd9-94ae-15fb05c92d04.jpg",
+  "logo": {
+    "light": "https://media.brand.dev/c526252c-71f6-4aed-ba11-e7252d204e57.svg",
+    "dark": "https://media.brand.dev/c1726436-3da7-4f9a-b541-3ce008d89599.svg"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/kaizhangpnl/MAM_box_model"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/aerosol-modes",
+              "concepts/microphysics-processes",
+              "concepts/model-configuration"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/namelist-setup",
+              "guides/running-tests",
+              "guides/output-analysis",
+              "guides/convergence-testing"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/namelist-parameters",
+              "reference/output-variables",
+              "reference/aerosol-species",
+              "reference/mode-configurations"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "resources/changelog",
+              "resources/references"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

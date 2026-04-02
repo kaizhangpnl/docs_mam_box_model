@@ -1,0 +1,247 @@
+---
+title: "Running Tests"
+description: "How to compile and run the MAM box model, both manually and using the provided run_test.csh script."
+---
+
+The MAM box model can be run either by using the provided `run_test.csh` convenience script or by setting up the build and run directories manually. Both approaches are described below.
+
+---
+
+## Automated approach with `run_test.csh`
+
+The repository includes a C-shell script that automates the full workflow — directory setup, compilation, namelist generation, and execution:
+
+```bash
+csh run_test.csh
+```
+
+<Note>
+`run_test.csh` is pre-configured to run a convergence test that loops over 12 different timestep sizes (see [Convergence Testing](/guides/convergence-testing)). You will likely want to edit the namelist block inside the script before running it for your own experiments.
+</Note>
+
+The script also sets `outpath` to a hard-coded path on the developer's machine. Edit that variable before use:
+
+```bash
+# In run_test.csh, change this line to your postprocess directory:
+set outpath = /path/to/your/postprocess/directory
+```
+
+---
+
+## Manual setup
+
+If you prefer to control each step yourself — or if you are using a different shell — follow this procedure.
+
+<Steps>
+
+<Step title="Create build and run directories">
+
+From the repository root, create empty `build/` and `run/` directories:
+
+```bash
+mkdir -p build run
+```
+
+If the directories already exist from a previous run and you want a clean build:
+
+```bash
+rm -rf build run && mkdir -p build run
+```
+
+</Step>
+
+<Step title="Copy source files into build/">
+
+The model source is spread across four source directories. Copy everything into `build/`:
+
+```bash
+cp box_model_utils/* build/
+cp e3sm_src/* build/
+cp e3sm_src_modified/* build/
+cp test_drivers/* build/
+cp Makefile build/
+```
+
+</Step>
+
+<Step title="Compile">
+
+Run `make` inside the build directory:
+
+```bash
+cd build && make
+```
+
+A successful build produces the executable `mam_box_test.exe` inside the `run/` directory (one level up from `build/`). Watch the compiler output for any warnings or errors before proceeding.
+
+</Step>
+
+<Step title="Create the namelist in run/">
+
+Create a file named exactly `namelist` (no extension) in the `run/` directory. See [Namelist Setup](/guides/namelist-setup) for the full specification and a working example:
+
+```bash
+cat > run/namelist << 'EOF'
+&time_input
+mam_dt    = 1800,
+mam_nstep = 1,
+/
+&cntl_input
+mdo_gaschem    = 0,
+mdo_gasaerexch = 1,
+mdo_rename     = 1,
+mdo_newnuc     = 1,
+mdo_coag       = 1,
+/
+&met_input
+temp    = 273.,
+press   = 1.e5,
+RH_CLEA = 0.9,
+/
+&chem_input
+numc1   = 1.e8,
+numc2   = 1.e9,
+numc3   = 1.e5,
+numc4   = 2.e8,
+mfso41  = 0.3,
+mfpom1  = 0.,
+mfsoa1  = 0.3,
+mfbc1   = 0.,
+mfdst1  = 0.,
+mfncl1  = 0.4,
+mfso42  = 0.3,
+mfsoa2  = 0.3,
+mfncl2  = 0.4,
+mfdst3  = 0.,
+mfncl3  = 0.4,
+mfso43  = 0.3,
+mfbc3   = 0.,
+mfpom3  = 0.,
+mfsoa3  = 0.3,
+mfpom4  = 0.,
+mfbc4   = 1.,
+qso2    = 1.e-4,
+qh2so4  = 1.e-13,
+qsoag   = 5.e-10,
+/
+EOF
+```
+
+</Step>
+
+<Step title="Verify the executable">
+
+The `Makefile` places the compiled executable directly in the `run/` directory. Confirm it is there before proceeding:
+
+```bash
+ls run/mam_box_test.exe
+```
+
+</Step>
+
+<Step title="Run the model">
+
+```bash
+cd run && ./mam_box_test.exe
+```
+
+The model writes diagnostic output to stdout and produces a NetCDF output file in the same directory.
+
+</Step>
+
+</Steps>
+
+---
+
+## Expected stdout output
+
+A healthy run produces messages like the following (additional diagnostic lines will appear between them):
+
+```text
+*** Hello from MAIN ***
+
+*** main calling cambox_init_basics
+
+cambox_init_basics calling modal_aero_register
+
+cambox_init_basics calling modal_aero_calcsize_reg
+
+cambox_init_basics calling modal_aero_wateruptake_reg
+
+cambox_init_basics calling cambox_pbuf_init pbuf_init_time
+
+cambox_init_basics calling modal_aero_initialize
+
+cambox_init_basics calling modal_aero_wateruptake_init
+
+cambox_init_basics all done
+
+*** main calling cambox_init_run
+
+cambox_init_run all done
+
+*** main calling cambox_do_run
+
+cambox_do_run doing calcsize, istep=       1
+cambox_do_run doing wateruptake, istep=    1
+cambox_do_run doing gaschem simple, istep= 1
+cambox_do_run doing cloudchem simple, istep= 1
+cambox_do_run doing gasaerexch, istep=     1
+cambox_do_run step done, istep=            1
+```
+
+<Warning>
+If you see a message like `"The summed mass fraction is > 1 in mode N"` followed by an immediate stop, check your `&chem_input` mass fractions for that mode. They must sum to ≤ 1.0. See [Namelist Setup](/guides/namelist-setup) for details.
+</Warning>
+
+<Note>
+The model writes detailed per-step diagnostics to additional log files in the run directory alongside stdout. If you need to diagnose unexpected behavior, check those files in addition to the main output.
+</Note>
+
+---
+
+## Output file
+
+After a successful run, the file `mam_output.nc` is created in the run directory:
+
+```text
+run/
+├── mam_box_test.exe
+├── namelist
+└── mam_output.nc      ← NetCDF output, created after each run
+```
+
+The output file is overwritten on each run (the model opens it with `NF90_CLOBBER`). If you are running a sweep of configurations, rename or move the file before the next run:
+
+```bash
+mv run/mam_output.nc run/mam_dt1800_ndt1.nc
+```
+
+See [Output Analysis](/guides/output-analysis) for a description of all variables in `mam_output.nc`.
+
+---
+
+## Convergence test loop
+
+`run_test.csh` runs the model 12 times, fixing total simulation time at 1800 s and halving the timestep each iteration. The loop is:
+
+```bash
+set nsteps = (1 2 4 9 18 30 60 120 180 360 900 1800)
+
+foreach i ($nsteps)
+  @ dt = 1800 / $i
+
+  # write namelist with mam_dt=$dt and mam_nstep=$i
+  cat > namelist << EOF
+  &time_input
+  mam_dt    = $dt,
+  mam_nstep = $i,
+  ...
+  EOF
+
+  ./mam_box_test.exe
+  mv mam_output.nc $outpath/mam_dt${dt}_ndt$i.nc
+end
+```
+
+This produces 12 output files (`mam_dt1800_ndt1.nc`, `mam_dt900_ndt2.nc`, … `mam_dt1_ndt1800.nc`) that you can compare to assess time integration accuracy. See [Convergence Testing](/guides/convergence-testing) for the analysis workflow.

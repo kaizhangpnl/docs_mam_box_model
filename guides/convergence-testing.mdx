@@ -1,0 +1,262 @@
+---
+title: "Convergence Testing"
+description: "How to run timestep-convergence tests to verify the numerical accuracy of the MAM box model time integration."
+---
+
+Convergence testing is a standard technique for verifying that a numerical time integration scheme produces results that approach the true solution as the timestep decreases. In the MAM box model you run the **same physical scenario** multiple times with progressively smaller timesteps, keeping the total simulation time fixed. If the scheme is consistent and stable, the solution should converge — that is, the difference between successive runs should decrease systematically, and the rate of decrease reveals the order of accuracy of the integrator.
+
+---
+
+## The convergence test strategy
+
+Fix the total simulation time at **1800 seconds** (30 minutes). Vary the number of steps and let `mam_dt = 1800 / mam_nstep`:
+
+| `mam_nstep` | `mam_dt` (s) | Total time (s) |
+|-------------|--------------|----------------|
+| 1           | 1800         | 1800           |
+| 2           | 900          | 1800           |
+| 4           | 450          | 1800           |
+| 9           | 200          | 1800           |
+| 18          | 100          | 1800           |
+| 30          | 60           | 1800           |
+| 60          | 30           | 1800           |
+| 120         | 15           | 1800           |
+| 180         | 10           | 1800           |
+| 360         | 5            | 1800           |
+| 900         | 2            | 1800           |
+| 1800        | 1            | 1800           |
+
+The run with the smallest timestep (1 s) produces the highest temporal resolution and can be used as the reference solution against which all coarser runs are compared.
+
+---
+
+## Step-by-step convergence test workflow
+
+<Steps>
+
+<Step title="Build the model">
+
+Follow the compilation steps in [Running Tests](/guides/running-tests) to produce `mam_box_test.exe` in your `build/` directory. Copy the executable to `run/`:
+
+```bash
+mkdir -p build run
+cp box_model_utils/* e3sm_src/* e3sm_src_modified/* test_drivers/* Makefile build/
+cd build && make && cd ..
+cp build/mam_box_test.exe run/
+```
+
+</Step>
+
+<Step title="Create an output directory for the sweep">
+
+```bash
+mkdir -p postprocess/postprocess_input
+```
+
+</Step>
+
+<Step title="Run the timestep sweep">
+
+Use a shell loop to iterate over the list of step counts, writing a fresh namelist before each run and renaming the output file:
+
+```bash
+cd run
+
+set nsteps_list = "1 2 4 9 18 30 60 120 180 360 900 1800"
+
+for i in $nsteps_list; do
+    dt=$(( 1800 / i ))
+
+    cat > namelist << EOF
+&time_input
+mam_dt    = $dt,
+mam_nstep = $i,
+/
+&cntl_input
+mdo_gaschem    = 0,
+mdo_gasaerexch = 1,
+mdo_rename     = 1,
+mdo_newnuc     = 1,
+mdo_coag       = 1,
+/
+&met_input
+temp    = 273.,
+press   = 1.e5,
+RH_CLEA = 0.9,
+/
+&chem_input
+numc1   = 1.e8,
+numc2   = 1.e9,
+numc3   = 1.e5,
+numc4   = 2.e8,
+mfso41  = 0.3,  mfpom1 = 0.,  mfsoa1 = 0.3,
+mfbc1   = 0.,   mfdst1 = 0.,  mfncl1 = 0.4,
+mfso42  = 0.3,  mfsoa2 = 0.3, mfncl2 = 0.4,
+mfdst3  = 0.,   mfncl3 = 0.4, mfso43 = 0.3,
+mfbc3   = 0.,   mfpom3 = 0.,  mfsoa3 = 0.3,
+mfpom4  = 0.,   mfbc4  = 1.,
+qso2    = 1.e-4,
+qh2so4  = 1.e-13,
+qsoag   = 5.e-10,
+/
+EOF
+
+    ./mam_box_test.exe
+    mv mam_output.nc ../postprocess/postprocess_input/mam_dt${dt}_ndt${i}.nc
+    echo "Done: dt=${dt}s, ndt=${i}"
+done
+```
+
+Alternatively, use the C-shell version from the repository (after editing `outpath`):
+
+```csh
+# In run_test.csh — the convergence loop:
+set nsteps = (1 2 4 9 18 30 60 120 180 360 900 1800)
+
+foreach i ($nsteps)
+  @ dt = 1800 / $i
+  cat > namelist << EOF
+  &time_input
+  mam_dt    = $dt,
+  mam_nstep = $i,
+  ...
+  EOF
+
+  ./mam_box_test.exe
+  mv mam_output.nc $outpath/postprocess_input/mam_dt${dt}_ndt$i.nc
+end
+```
+
+</Step>
+
+<Step title="Collect and inspect the output files">
+
+After the loop completes you should have 12 NetCDF files:
+
+```text
+postprocess/postprocess_input/
+├── mam_dt1800_ndt1.nc
+├── mam_dt900_ndt2.nc
+├── mam_dt450_ndt4.nc
+├── mam_dt200_ndt9.nc
+├── mam_dt100_ndt18.nc
+├── mam_dt60_ndt30.nc
+├── mam_dt30_ndt60.nc
+├── mam_dt15_ndt120.nc
+├── mam_dt10_ndt180.nc
+├── mam_dt5_ndt360.nc
+├── mam_dt2_ndt900.nc
+└── mam_dt1_ndt1800.nc    ← reference solution (finest timestep)
+```
+
+</Step>
+
+<Step title="Compute relative errors against the reference solution">
+
+Use the finest-timestep result as the reference. For each coarser run, compute the relative error in the final-state value of each variable:
+
+```python
+import xarray as xr
+import numpy as np
+
+# Timestep sizes in seconds (coarsest to finest)
+dts     = [1800, 900, 450, 200, 100, 60, 30, 15, 10, 5, 2, 1]
+ndts    = [1,    2,   4,   9,   18,  30, 60, 120, 180, 360, 900, 1800]
+indir   = "postprocess/postprocess_input"
+
+# Load reference solution (finest timestep)
+ref_ds  = xr.open_dataset(f"{indir}/mam_dt1_ndt1800.nc")
+ref_soa = ref_ds["soa_aer"].values[-1, :]   # final step, all modes
+ref_ds.close()
+
+rel_errors = []
+for dt, ndt in zip(dts[:-1], ndts[:-1]):   # exclude the reference itself
+    ds  = xr.open_dataset(f"{indir}/mam_dt{dt}_ndt{ndt}.nc")
+    soa = ds["soa_aer"].values[-1, :]        # final-step SOA
+    ds.close()
+    err = np.abs(soa - ref_soa) / np.abs(ref_soa)
+    rel_errors.append(err)
+    print(f"dt={dt:5d}s  rel_error(SOA): {err}")
+```
+
+</Step>
+
+<Step title="Plot convergence">
+
+Plot log₁₀(relative error) versus log₁₀(Δt). A first-order scheme should show a slope of 1 on this log–log plot:
+
+```python
+import matplotlib.pyplot as plt
+
+dt_vals  = np.array(dts[:-1])
+mode_labels = ["Accumulation", "Aitken", "Coarse", "Primary carbon"]
+colors      = ["royalblue", "lightseagreen", "orchid", "orangered"]
+
+rel_arr = np.array(rel_errors)   # shape: (n_runs-1, n_modes)
+
+fig, ax = plt.subplots(figsize=(7, 5))
+for m in range(rel_arr.shape[1]):
+    ax.plot(
+        np.log10(dt_vals),
+        np.log10(rel_arr[:, m]),
+        marker="o", label=mode_labels[m], color=colors[m]
+    )
+
+# Reference slope-1 line
+x_ref = np.array([0, 3])
+ax.plot(x_ref, x_ref - 6, "k--", label="1st-order slope")
+
+ax.set_xlabel(r"$\log_{10}(\Delta t)$")
+ax.set_ylabel(r"$\log_{10}(\mathrm{Relative\ Error})$")
+ax.set_title("Self-convergence test — SOA aerosol")
+ax.legend()
+plt.tight_layout()
+plt.savefig("convergence_soa.png", dpi=150)
+plt.show()
+```
+
+</Step>
+
+</Steps>
+
+---
+
+## Using `plot_conden_convergence.py`
+
+The repository includes a ready-made convergence plotting utility at `postprocess/postprocess_scripts/plot_conden_convergence.py`. It reads a processed NetCDF file (containing stacked convergence results), computes relative errors, fits a linear regression to the log–log curve, and saves publication-quality figures.
+
+Key functions in that script:
+
+| Function          | Purpose                                                                         |
+|-------------------|---------------------------------------------------------------------------------|
+| `calc_tau`        | Computes the condensation timescale τ from H2SO4 uptake rate in the output file |
+| `calc_slope`      | Fits a linear regression to the log–log convergence curve and prints the slope  |
+| `plot_convergence`| Generates a multi-panel convergence figure with per-mode and gas-phase curves   |
+| `issue_flag`      | Prints `PASS` / `FAIL` based on whether the fitted slope is within δ of 1.0    |
+
+<Tip>
+The script uses `xarray` and `scipy.stats.linregress` for the regression. Install them with `pip install xarray scipy matplotlib` if needed.
+</Tip>
+
+---
+
+## Interpreting convergence results
+
+**Good convergence** means that as Δt decreases, the relative error decreases at a rate consistent with the order of the time integrator:
+
+- A slope of **~1** on the log₁₀(error) vs. log₁₀(Δt) plot indicates first-order convergence.
+- A slope of **~2** indicates second-order convergence.
+- Flat or erratic slopes at large Δt are expected — they indicate that the timestep is too large for the solution to be in the asymptotic convergence regime.
+
+**Convergence failure** may indicate:
+- A process is being subcycled or handled with an operator splitting that degrades accuracy.
+- The reference solution (finest Δt) is itself not accurate enough — try adding more steps to the reference run.
+- An issue with the physical parameterization rather than the numerics.
+
+<Tip>
+Use the finest-timestep result (`mam_dt1_ndt1800.nc`) as your reference solution. For publication-quality convergence analysis, verify that the reference solution is itself converged by comparing it to a run with an even smaller timestep (e.g., 0.5 s).
+</Tip>
+
+<Note>
+The convergence behavior may differ between process switches. For example, enabling only `mdo_gasaerexch = 1` isolates the condensation integrator, making it easier to attribute a given convergence slope to a specific numerical scheme.
+</Note>

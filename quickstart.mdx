@@ -1,0 +1,196 @@
+---
+title: "Quick Start"
+description: "Build the MAM Box Model and run your first aerosol simulation in a few minutes."
+---
+
+This guide walks you through cloning the repository, compiling the model, and running a simulation with a minimal namelist. You will have output in `mam_output.nc` by the end.
+
+## Prerequisites
+
+Before you start, make sure you have:
+
+- A Fortran compiler — `gfortran` (recommended) or `ifort`
+- The NetCDF Fortran library (`libnetcdff`) and its C dependency (`libnetcdf`)
+- `make`
+- `cpp` (the C preprocessor, usually bundled with `gcc`)
+
+If any of these are missing, see [Installation](/installation) for setup instructions.
+
+<Steps>
+
+<Step title="Clone the repository">
+
+```bash
+git clone https://github.com/kaizhangpnl/MAM_box_model.git
+cd MAM_box_model
+```
+
+</Step>
+
+<Step title="Set up the build directory">
+
+The build system expects all source files in a single flat `build/` directory alongside the `Makefile`. Create the directory and copy in the sources:
+
+```bash
+mkdir -p build run
+cp box_model_utils/* build/
+cp e3sm_src/* build/
+cp e3sm_src_modified/* build/
+cp test_drivers/* build/
+cp Makefile build/
+```
+
+<Note>
+  The `Makefile` outputs compiled object files and the final executable to the `run/` directory. Both `build/` and `run/` must exist before you compile.
+</Note>
+
+</Step>
+
+<Step title="Compile the model">
+
+Change into the `build/` directory and run `make`:
+
+```bash
+cd build
+make
+```
+
+A successful build ends with a line that links the final executable. The executable `mam_box_test.exe` is placed in the `run/` directory one level up.
+
+<Tip>
+  If `make` fails with linker errors about `-lnetcdff` or missing headers, check that `NETCDF_LIB` and `NETCDF_INCLUDE` are set in your environment. See [Installation](/installation) for details.
+</Tip>
+
+</Step>
+
+<Step title="Create a namelist file">
+
+The model reads a file named `namelist` from the directory where you launch the executable. Change to the `run/` directory and create the file:
+
+```bash
+cd ../run
+```
+
+The namelist contains four groups. The example below mirrors the convergence test in `run_test.csh` — a 1800-second simulation in 30 steps of 60 seconds, with gas–aerosol exchange, renaming, nucleation, and coagulation enabled:
+
+<CodeGroup>
+
+```fortran namelist (60 s time step)
+&time_input
+mam_dt         = 60,
+mam_nstep      = 30,
+/
+&cntl_input
+mdo_gaschem    = 0,
+mdo_gasaerexch = 1,
+mdo_rename     = 1,
+mdo_newnuc     = 1,
+mdo_coag       = 1,
+/
+&met_input
+temp           = 273.,
+press          = 1.e5,
+RH_CLEA        = 0.9,
+/
+&chem_input
+numc1          = 1.e8,
+numc2          = 1.e9,
+numc3          = 1.e5,
+numc4          = 2.e8,
+mfso41         = 0.3,
+mfpom1         = 0.,
+mfsoa1         = 0.3,
+mfbc1          = 0.,
+mfdst1         = 0.,
+mfncl1         = 0.4,
+mfso42         = 0.3,
+mfsoa2         = 0.3,
+mfncl2         = 0.4,
+mfdst3         = 0.,
+mfncl3         = 0.4,
+mfso43         = 0.3,
+mfbc3          = 0.,
+mfpom3         = 0.,
+mfsoa3         = 0.3,
+mfpom4         = 0.,
+mfbc4          = 1.,
+qso2           = 1.e-4,
+qh2so4         = 1.e-13,
+qsoag          = 5.e-10,
+/
+```
+
+</CodeGroup>
+
+**What each group controls:**
+
+| Group | Controls |
+|---|---|
+| `time_input` | Time step size (`mam_dt`, seconds) and number of steps (`mam_nstep`) |
+| `cntl_input` | Which microphysical processes are active (0 = off, 1 = on) |
+| `met_input` | Temperature (K), pressure (Pa), and clear-sky relative humidity |
+| `chem_input` | Initial aerosol number concentrations (#/m³), species mass fractions, and gas mixing ratios |
+
+<Note>
+  Mass fractions in `chem_input` follow MAM4-MOM conventions. The mass fraction of marine organic matter (mom) for each mode is computed automatically as `1 - sum(other mass fractions)`. If the sum exceeds 1.0, the model will abort with an error.
+</Note>
+
+</Step>
+
+<Step title="Run the executable">
+
+From the `run/` directory:
+
+```bash
+./mam_box_test.exe
+```
+
+<Tip>
+  The model prints step-by-step progress to standard output. If you see output scrolling by, the run is proceeding normally. Redirect to a log file if you want to keep it: `./mam_box_test.exe | tee run.log`
+</Tip>
+
+</Step>
+
+<Step title="Check the output">
+
+When the run completes, the output file `mam_output.nc` appears in the `run/` directory. Verify it was created:
+
+```bash
+ls -lh mam_output.nc
+```
+
+To inspect the contents without Python, use `ncdump`:
+
+```bash
+ncdump -h mam_output.nc
+```
+
+To load it in Python:
+
+```python
+import xarray as xr
+
+ds = xr.open_dataset("mam_output.nc")
+print(ds)
+```
+
+</Step>
+
+</Steps>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Namelist Setup" icon="sliders" href="/guides/namelist-setup">
+    Learn every namelist parameter and what it controls.
+  </Card>
+  <Card title="Output Analysis" icon="chart-line" href="/guides/output-analysis">
+    Read and visualize the NetCDF output with Python.
+  </Card>
+  <Card title="Convergence Testing" icon="arrow-trend-up" href="/guides/convergence-testing">
+    Run the time-step sweep from `run_test.csh` and analyze convergence.
+  </Card>
+  <Card title="Microphysics Processes" icon="atom" href="/concepts/microphysics-processes">
+    Understand what each process switch in `cntl_input` does.
+  </Card>
+</CardGroup>

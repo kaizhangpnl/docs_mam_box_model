@@ -1,0 +1,63 @@
+---
+title: "References"
+description: "Scientific references for the Modal Aerosol Module and related aerosol microphysics work, plus acknowledgments and contact information."
+---
+
+The MAM Box Model is built on the Modal Aerosol Module (MAM) as implemented in E3SM. The references below cover the scientific basis for the aerosol parameterizations you are running when you use this model.
+
+## Scientific references
+
+<AccordionGroup>
+  <Accordion title="Liu et al. (2012) — MAM3 in CAM5">
+    Liu, X., Easter, R. C., Ghan, S. J., Zaveri, R., Rasch, P., Shi, X., Lamarque, J.-F., Gettelman, A., Morrison, H., Vitt, F., Conley, A., Park, S., Neale, R., Hannay, C., Ekman, A. M. L., Hess, P., Mahowald, N., Collins, W., Iacono, M. J., Bretherton, C. S., Flanner, M. G., and Mitchell, D. (2012). Toward a minimal representation of aerosols in climate models: description and evaluation in the Community Atmosphere Model CAM5. *Geoscientific Model Development*, 5, 709–739.
+
+    [https://doi.org/10.5194/gmd-5-709-2012](https://doi.org/10.5194/gmd-5-709-2012)
+
+    **Relevance:** Describes the three-mode version of MAM (MAM3), which established the modal framework and aerosol process parameterizations that the box model inherits.
+  </Accordion>
+
+  <Accordion title="Liu et al. (2016) — MAM4">
+    Liu, X., Ma, P.-L., Wang, H., Tilmes, S., Singh, B., Easter, R. C., Ghan, S. J., and Rasch, P. J. (2016). Description and evaluation of a new four-mode version of the Modal Aerosol Module (MAM4) within version 5.3 of the Community Atmosphere Model. *Geoscientific Model Development*, 9, 505–522.
+
+    [https://doi.org/10.5194/gmd-9-505-2016](https://doi.org/10.5194/gmd-9-505-2016)
+
+    **Relevance:** Introduces the four-mode extension (MAM4), which adds a primary carbon mode. The box model uses the MAM4 code from E3SM version 1.
+  </Accordion>
+
+  <Accordion title="Easter et al. (2004) — MIRAGE">
+    Easter, R. C., Ghan, S. J., Zhang, Y., Saylor, R. D., Chapman, E. G., Laulainen, N. S., Abdul-Razzak, H., Leung, L. R., Bian, X., and Zaveri, R. A. (2004). MIRAGE: Model description and evaluation of aerosols and trace gases. *Journal of Geophysical Research*, 109, D20210.
+
+    [https://doi.org/10.1029/2004JD004571](https://doi.org/10.1029/2004JD004571)
+
+    **Relevance:** Documents the MIRAGE model, an antecedent to the E3SM aerosol framework. Useful background for understanding the aerosol process treatments and the role of Richard C. Easter in developing the code base that the box model builds on.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Acknowledgments
+
+The MAM Box Model was developed with support from the following programs:
+
+- **Energy Exascale Earth System Model (E3SM)** — Software and Algorithms for Exascale Subproject. The box model uses the identical aerosol module code from E3SMv1, and its development has been part of the broader E3SM software modernization effort. See [https://e3sm.org/about/organization/phase-2/ngd-sub-projects/](https://e3sm.org/about/organization/phase-2/ngd-sub-projects/) for details.
+
+- **Climate Model Development and Validation – Software Modernization (CMDV-SM)** — A DOE project supporting the development and validation of improved aerosol parameterizations through software modernization and model intercomparison. See [https://climatemodeling.science.energy.gov/projects/climate-model-development-and-validation-software-modernization-cmdv-sm](https://climatemodeling.science.energy.gov/projects/climate-model-development-and-validation-software-modernization-cmdv-sm) for details.
+
+---
+
+## Repository and license
+
+| | |
+|---|---|
+| **GitHub** | [github.com/kaizhangpnl/MAM_box_model](https://github.com/kaizhangpnl/MAM_box_model) |
+| **License** | [GPL-3.0](https://github.com/kaizhangpnl/MAM_box_model/blob/main/LICENSE) |
+
+---
+
+## Contact
+
+For questions about the model, test cases, or collaboration opportunities, contact:
+
+**Kai Zhang**
+Pacific Northwest National Laboratory
+[kai.zhang@pnnl.gov](mailto:kai.zhang@pnnl.gov)

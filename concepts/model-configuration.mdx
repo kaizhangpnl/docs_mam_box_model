@@ -1,0 +1,220 @@
+---
+title: "Model configuration"
+description: "How to configure the MAM box model: the four namelist groups, the build configuration files, the aerosol mode preprocessor flags, and the end-to-end workflow from namelist to NetCDF output."
+---
+
+## The box model setup
+
+The MAM box model simulates a **single atmospheric column** with no dynamics and no spatial variation. Temperature, pressure, and relative humidity are held constant throughout the simulation. This isolation makes the model ideal for studying aerosol microphysics in a controlled setting — you can vary one input at a time without interference from transport, radiation, or cloud feedbacks.
+
+The entire simulation is controlled by two types of configuration:
+
+1. **Build-time configuration** — preprocessor flags in `cambox_config.cpp.in` that select the aerosol mode configuration and compiler options in `cambox_config.make.in`. These are fixed when you compile.
+2. **Runtime configuration** — a plain-text namelist file that controls timestep, process switches, meteorology, and initial conditions. You can change this between runs without recompiling.
+
+## Workflow
+
+<Steps>
+  <Step title="Edit build configuration">
+    Set the aerosol mode preprocessor flag in `cambox_config.cpp.in` and configure your compiler, optimization flags, and NetCDF library paths in `cambox_config.make.in`.
+  </Step>
+  <Step title="Compile">
+    Copy all source files to a `build/` directory and run `make`:
+
+    ```bash
+    mkdir -p build run
+    cp box_model_utils/* e3sm_src/* e3sm_src_modified/* test_drivers/* Makefile build/
+    cd build && make
+    ```
+
+    This produces the executable `mam_box_test.exe` in the `run/` directory.
+  </Step>
+  <Step title="Write your namelist">
+    Create a file named exactly `namelist` (no extension) in the `run/` directory. The file must contain all four namelist groups in order. See the [full example](#complete-namelist-example) below.
+  </Step>
+  <Step title="Run the model">
+    Execute the model from the `run/` directory:
+
+    ```bash
+    cd run && ./mam_box_test.exe
+    ```
+  </Step>
+  <Step title="Examine output">
+    The model writes all time-series output to `mam_output.nc` in the `run/` directory. Load it with Python, NCO, or any NetCDF tool:
+
+    ```bash
+    ncdump -h mam_output.nc
+    ```
+  </Step>
+</Steps>
+
+## Build configuration files
+
+### `cambox_config.make.in`
+
+This file sets Fortran compiler options and library paths. It is included at the top of `Makefile`. You must edit it to match your computing environment before compiling.
+
+Key variables to set:
+
+```text
+FC      = gfortran                         # Fortran compiler command
+FCFLAGS = -O2 -fno-range-check ...         # compiler optimization and compatibility flags
+LDFLAGS = -L${NETCDF_LIB} -lnetcdff ...   # NetCDF linker flags (uses NETCDF_LIB env var)
+```
+
+### `cambox_config.cpp.in`
+
+This file sets the C preprocessor flags, including the aerosol mode selection flag. Set exactly one of the four mode flags:
+
+```text
+-DMODAL_AERO_4MODE_MOM   # MAM4 with marine organic matter (default in run_test.csh)
+# -DMODAL_AERO_4MODE     # MAM4 without marine organics
+# -DMODAL_AERO_3MODE     # MAM3 (three modes)
+# -DMODAL_AERO_7MODE     # MAM7 (seven modes)
+```
+
+<Warning>
+  After changing the mode flag, you must do a full clean rebuild. Run `make clean` inside the `build/` directory before running `make` again. The compiled executable encodes the mode configuration at compile time.
+</Warning>
+
+## The namelist file
+
+The runtime namelist file must be named **`namelist`** (no file extension) and placed in the same directory as the executable. The file must exist in the run directory before you launch the executable. If the file is missing, the model will abort immediately with a Fortran I/O error.
+
+The file contains four namelist groups, each delimited by `&<group_name>` and `/`:
+
+### `&time_input` — simulation length
+
+Controls the total simulation duration and timestep.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `mam_dt` | integer (s) | Duration of each timestep in seconds |
+| `mam_nstep` | integer | Total number of timesteps |
+
+The total simulation time is `mam_dt × mam_nstep` seconds.
+
+### `&cntl_input` — process switches
+
+Enables or disables individual microphysics processes. Each flag accepts `0` (off) or `1` (on).
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `mdo_gaschem` | 0 | Simplified SO₂ → H₂SO₄ gas chemistry |
+| `mdo_gasaerexch` | 1 | H₂SO₄ and SOAG condensation onto aerosol |
+| `mdo_newnuc` | 1 | New particle formation from H₂SO₄ |
+| `mdo_coag` | 1 | Particle coagulation |
+| `mdo_rename` | 1 | Mode renaming (inter-mode transfer) |
+
+<Note>
+  Water uptake and `calcsize` are not controlled by namelist flags — they always run. Cloud chemistry (`mdo_cloudchem`) is hardcoded to `0` and cannot be enabled from the namelist. See [Microphysics Processes](/concepts/microphysics-processes) for details.
+</Note>
+
+### `&met_input` — atmospheric state
+
+Sets the constant meteorological conditions for the entire simulation.
+
+| Parameter | Units | Description |
+|-----------|-------|-------------|
+| `temp` | K | Air temperature |
+| `press` | Pa | Air pressure |
+| `RH_CLEA` | fraction (0–1) | Relative humidity of clear-sky air |
+
+The model sets temperature and pressure uniformly across all columns and vertical levels. The PBL height defaults to 1100 m and the midpoint height to 3000 m; these are not currently user-configurable in the namelist.
+
+### `&chem_input` — aerosol and gas initial conditions
+
+Sets the number concentration of each mode and the mass fractions of each species. These are translated into the prognostic mixing ratio arrays at the start of the simulation.
+
+**Number concentrations (particles m⁻³):**
+
+| Parameter | Mode |
+|-----------|------|
+| `numc1` | Accumulation |
+| `numc2` | Aitken |
+| `numc3` | Coarse |
+| `numc4` | Primary carbon (MAM4/MAM4-MOM only) |
+
+**Aerosol mass fractions** (`mf<species><mode>`, dimensionless, 0–1):
+
+| Mode 1 (accumulation) | Mode 2 (Aitken) | Mode 3 (coarse) | Mode 4 (primary carbon) |
+|-----------------------|-----------------|-----------------|-------------------------|
+| `mfso41` (sulfate) | `mfso42` | `mfso43` | `mfpom4` |
+| `mfpom1` (POM) | `mfsoa2` | `mfncl3` | `mfbc4` |
+| `mfsoa1` (SOA) | `mfncl2` | `mfdst3` | |
+| `mfbc1` (BC) | | `mfpom3` | |
+| `mfdst1` (dust) | | `mfsoa3` | |
+| `mfncl1` (sea salt) | | `mfbc3` | |
+
+In the MAM4-MOM configuration the marine organic matter (`mom`) fraction is computed as the residual: `mfmom = 1 − Σ(mf...)`. The model checks that the sum of specified fractions does not exceed 1.0 and aborts if it does.
+
+**Gas-phase initial mixing ratios (kg kg⁻¹ dry air):**
+
+| Parameter | Species |
+|-----------|---------|
+| `qso2` | SO₂ |
+| `qh2so4` | H₂SO₄ |
+| `qsoag` | Secondary organic aerosol gas precursor |
+
+## Complete namelist example
+
+The following example is taken directly from `run_test.csh`. It sets up a 1800 s simulation (one timestep of 1800 s) with all microphysics processes enabled except gas chemistry:
+
+```text
+&time_input
+mam_dt         = 1800,
+mam_nstep      = 1,
+/
+&cntl_input
+mdo_gaschem    = 0,
+mdo_gasaerexch = 1,
+mdo_rename     = 1,
+mdo_newnuc     = 1,
+mdo_coag       = 1,
+/
+&met_input
+temp           = 273.,
+press          = 1.e5,
+RH_CLEA        = 0.9,
+/
+&chem_input
+numc1          = 1.e8,
+numc2          = 1.e9,
+numc3          = 1.e5,
+numc4          = 2.e8,
+mfso41         = 0.3,
+mfpom1         = 0.,
+mfsoa1         = 0.3,
+mfbc1          = 0.,
+mfdst1         = 0.,
+mfncl1         = 0.4,
+mfso42         = 0.3,
+mfsoa2         = 0.3,
+mfncl2         = 0.4,
+mfdst3         = 0.,
+mfncl3         = 0.4,
+mfso43         = 0.3,
+mfbc3          = 0.,
+mfpom3         = 0.,
+mfsoa3         = 0.3,
+mfpom4         = 0.,
+mfbc4          = 1.,
+qso2           = 1.e-4,
+qh2so4         = 1.e-13,
+qsoag          = 5.e-10,
+/
+```
+
+<Tip>
+  The `run_test.csh` script loops over a range of timestep counts (1, 2, 4, … 1800 steps) while holding total simulation time fixed at 1800 s. This is a standard numerical convergence test. See [Convergence Testing](/guides/convergence-testing) for guidance on running and interpreting these tests.
+</Tip>
+
+## Output file
+
+Every run writes a single NetCDF file named `mam_output.nc` in the run directory. The file contains time series (one record per timestep) of aerosol number, sulfate and SOA mass, wet and dry diameters, gas-phase H₂SO₄ and SOAG, and per-process tendencies for SO₄ and SOA.
+
+<Note>
+  If `mam_output.nc` already exists in the run directory, the model overwrites it silently (NetCDF `NF90_CLOBBER` mode). Rename or move the file before starting a new run if you want to preserve previous results.
+</Note>
+
+See [Output Variables](/reference/output-variables) for a full description of every variable in `mam_output.nc`.

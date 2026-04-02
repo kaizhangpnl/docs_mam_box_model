@@ -1,0 +1,105 @@
+---
+title: "Introduction"
+description: "What the MAM Box Model is, what you can do with it, and how it relates to the E3SM climate model."
+---
+
+The MAM Box Model is an offline driver for the **Modal Aerosol Module** (MAM) — the aerosol microphysics code used in the Energy Exascale Earth System Model (E3SM). It lets you run the exact same aerosol calculations that operate inside E3SM, but in a lightweight, single-column (or multi-column) environment that is completely decoupled from atmospheric dynamics, cloud parameterizations, and radiation.
+
+<Info>
+  The MAM Box Model uses the same Fortran modules and data structures as E3SM version 1. Results you produce here are directly comparable to full E3SM simulations.
+</Info>
+
+## Who it's for
+
+The box model is designed for:
+
+- **Aerosol researchers** who want to study individual microphysical processes in isolation without running a full global model
+- **Numerical methods developers** investigating time-stepping schemes, operator splitting, and convergence behavior
+- **Model intercomparison participants** who need a controlled testbed to compare different aerosol treatments on equal footing
+- **Machine learning practitioners** generating labeled training data from physically consistent aerosol simulations
+
+## Key use cases
+
+### Isolated process testing
+
+Switch individual microphysical processes on or off using namelist flags. You can run water uptake alone, coagulation alone, or any combination — something that is impossible to isolate in a full E3SM simulation. This makes it straightforward to debug parameterizations and verify their behavior against analytical solutions or reference data.
+
+### Numerical convergence studies
+
+Run the same physical scenario with different time-step sizes to measure how numerical error scales with `mam_dt`. The `run_test.csh` script demonstrates this pattern, sweeping `mam_dt` from 1 second to 1800 seconds while holding total simulation time constant.
+
+### Model intercomparison
+
+Initialize the model from either idealized conditions (set directly in the namelist) or from observation-constrained data, then compare results against other aerosol modules. Because the box model uses the same code as E3SM, discrepancies are attributable to physics and numerics rather than infrastructure differences.
+
+### Machine learning training data
+
+Generate large ensembles of aerosol state trajectories by sweeping over initial conditions, meteorological states, or process configurations. The NetCDF output format makes it straightforward to load results into Python for feature extraction and model training.
+
+## Connection to E3SM and MAM4
+
+The aerosol Fortran modules in this repository (`e3sm_src/` and `e3sm_src_modified/`) are taken directly from E3SMv1. The box model driver wraps these modules with a simplified host environment that reproduces the same data structures E3SM's atmosphere component uses — so the aerosol code itself is never modified.
+
+This design guarantees that:
+
+- Bug fixes and improvements you validate in the box model can be ported back to E3SM
+- Simulations are reproducible and traceable to a specific E3SM version
+- You can use E3SM NetCDF output as direct input (upcoming feature) for observation-constrained studies
+
+## Supported aerosol mode configurations
+
+The box model supports four MAM configurations, each representing aerosol size distributions as a set of lognormal modes:
+
+| Configuration | Modes | Description |
+|---|---|---|
+| **MAM3** | 3 | Aitken, accumulation, coarse |
+| **MAM4** | 4 | MAM3 + primary carbon mode |
+| **MAM4-MOM** | 4 | MAM4 with marine organic matter |
+| **MAM7** | 7 | Extended configuration with additional size resolution |
+
+<Note>
+  MAM4 with marine organic matter (MAM4-MOM) is the default configuration in the current test drivers. Species mass fractions in the namelist follow MAM4-MOM conventions.
+</Note>
+
+## Architecture overview
+
+A box model run follows five stages:
+
+1. **Namelist** — You write a plain-text `namelist` file that sets the time step, total integration time, meteorological state (temperature, pressure, relative humidity), initial aerosol number concentrations, species mass fractions, and which microphysical processes to enable.
+
+2. **Compile** — Source files from `e3sm_src/`, `e3sm_src_modified/`, `box_model_utils/`, and `test_drivers/` are copied to a `build/` directory. Running `make` there produces the executable `mam_box_test.exe` in the `run/` directory.
+
+3. **Run** — `mam_box_test.exe` reads the `namelist` file from the current directory, integrates the aerosol state forward in time, and writes progress messages to standard output.
+
+4. **NetCDF output** — Results are written to `mam_output.nc` in the run directory. This file contains time series of aerosol number concentrations, species mass mixing ratios, and derived quantities for all modes.
+
+5. **Post-process** — Load `mam_output.nc` with Python (xarray, netCDF4), NCO, or any other NetCDF-capable tool for analysis and visualization.
+
+## Repository layout
+
+```text
+MAM_box_model/
+├── e3sm_src/             # Unmodified MAM4 modules from E3SMv1
+├── e3sm_src_modified/    # Modified MAM4 code used in E3SMv1
+├── box_model_utils/      # Utility code specific to the box model
+├── test_drivers/         # Example namelist and config files
+├── Makefile              # Build rules
+└── run_test.csh          # Example script: convergence test sweep
+```
+
+## Where to go next
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Build the model and run your first simulation in a few minutes.
+  </Card>
+  <Card title="Installation" icon="wrench" href="/installation">
+    Install dependencies and configure the build for your system.
+  </Card>
+  <Card title="Namelist Setup" icon="sliders" href="/guides/namelist-setup">
+    Full guide to every namelist group and parameter.
+  </Card>
+  <Card title="Microphysics Processes" icon="atom" href="/concepts/microphysics-processes">
+    Learn what each process switch controls.
+  </Card>
+</CardGroup>

@@ -1,0 +1,157 @@
+---
+title: "Mode configurations"
+description: "Overview of the four aerosol mode configurations supported by the MAM box model and how to select one at compile time."
+---
+
+The box model supports four aerosol mode configurations. The configuration determines the number of modes, the species carried in each mode, and the total tracer count. You select it once at compile time by setting a preprocessor flag; no source code changes are needed.
+
+<Tip>
+  MAM4 (`-DMODAL_AERO_4MODE`) is the recommended starting point for most process studies. It matches the default configuration used in E3SM and has the most complete test coverage in this repository.
+</Tip>
+
+## How to select a configuration
+
+Edit `test_drivers/cambox_config.cpp.in` and set the `CPPFLAGS` variable to the desired flag. Then recompile.
+
+<Warning>
+  You must recompile the model after changing the mode configuration. The species list, tracer indices, and array sizes are all determined at compile time via preprocessor conditionals.
+</Warning>
+
+<CodeGroup>
+
+```makefile MAM4 (recommended)
+CPPFLAGS = -DMODAL_AERO_4MODE
+```
+
+```makefile MAM3
+CPPFLAGS = -DMODAL_AERO_3MODE
+```
+
+```makefile MAM4-MOM
+CPPFLAGS = -DMODAL_AERO_4MODE_MOM
+```
+
+```makefile MAM7
+CPPFLAGS = -DMODAL_AERO_7MODE
+```
+
+```makefile MAM7 with MOSAIC chemistry
+CPPFLAGS = -DMODAL_AERO_7MODE -DMOSAIC_SPECIES
+```
+
+</CodeGroup>
+
+After editing `cambox_config.cpp.in`, rebuild from the `build/` directory:
+
+```bash
+make clean && make
+```
+
+---
+
+## Configuration details
+
+<AccordionGroup>
+
+<Accordion title="MAM3 — three-mode configuration" icon="1">
+
+**Flag:** `-DMODAL_AERO_3MODE`
+
+**Modes:** 3 — accumulation, aitken, coarse
+
+**Total tracers:** 25 (including 5 gas-phase species + 20 aerosol tracers)
+
+MAM3 is the minimal configuration. It omits the primary carbon mode, so freshly emitted BC and POM are placed directly into the accumulation mode. Use MAM3 when you want the simplest possible aerosol representation or when reproducing results from older CAM5 simulations that used three modes.
+
+| Mode | Index | Key species |
+|------|-------|-------------|
+| Accumulation | 1 | so4, pom, soa, bc, ncl, dst, num |
+| Aitken | 2 | so4, soa, ncl, num |
+| Coarse | 3 | dst, ncl, so4, num |
+
+</Accordion>
+
+<Accordion title="MAM4 — four-mode configuration (default)" icon="2">
+
+**Flag:** `-DMODAL_AERO_4MODE`
+
+**Modes:** 4 — accumulation, aitken, coarse, primary carbon
+
+**Total tracers:** 28 (5 gas + 23 aerosol)
+
+MAM4 adds a dedicated primary carbon mode (mode 4) to represent freshly emitted BC and POM before they age into the accumulation mode. This is the configuration used in the standard convergence tests and in most E3SM production runs. The namelist inputs `numc4`, `mfpom4`, and `mfbc4` control the initial state of mode 4.
+
+| Mode | Index | Key species |
+|------|-------|-------------|
+| Accumulation | 1 | so4, pom, soa, bc, dst, ncl, num |
+| Aitken | 2 | so4, soa, ncl, num |
+| Coarse | 3 | dst, ncl, so4, num |
+| Primary carbon | 4 | pom, bc, num |
+
+</Accordion>
+
+<Accordion title="MAM4-MOM — four modes with marine organics" icon="3">
+
+**Flag:** `-DMODAL_AERO_4MODE_MOM`
+
+**Modes:** 4 — accumulation, aitken, coarse, primary carbon
+
+**Total tracers:** 31 standard; 35 with `RAIN_EVAP_TO_COARSE_AERO`
+
+MAM4-MOM extends MAM4 by adding a marine organic matter species (`mom`) to every mode. The `mom` mass fraction is not set in the namelist directly — it is computed as the residual: `mom = 1 − sum(all other mass fractions)`. This configuration is appropriate for studies of marine boundary layer aerosol, sea spray organic enrichment, and coastal air quality.
+
+Enabling the optional `RAIN_EVAP_TO_COARSE_AERO` flag adds additional carbonaceous species to the coarse mode to represent aerosol resuspended from evaporating rain drops, increasing the tracer count to 35.
+
+```makefile MAM4-MOM with rain evaporation
+CPPFLAGS = -DMODAL_AERO_4MODE_MOM -DRAIN_EVAP_TO_COARSE_AERO
+```
+
+| Mode | Index | Key species |
+|------|-------|-------------|
+| Accumulation | 1 | so4, pom, soa, bc, dst, ncl, mom, num |
+| Aitken | 2 | so4, soa, ncl, mom, num |
+| Coarse | 3 | dst, ncl, so4, num (+ bc, pom, soa, mom with RAIN_EVAP flag) |
+| Primary carbon | 4 | pom, bc, mom, num |
+
+</Accordion>
+
+<Accordion title="MAM7 — seven-mode configuration" icon="4">
+
+**Flag:** `-DMODAL_AERO_7MODE`
+
+**Modes:** 7 — accumulation, aitken, primary carbon, fine sea salt, fine dust, coarse sea salt, coarse dust
+
+**Total tracers:** 42 (standard); 60 with `-DMOSAIC_SPECIES`
+
+MAM7 splits the coarse mode into separate dust and sea-salt modes and adds fine-mode analogs, giving greater size resolution for optically and radiatively important coarse particles. It is used in studies that require detailed treatment of dust and sea-salt optical properties or size distributions.
+
+The optional `MOSAIC_SPECIES` flag enables full inorganic chemistry including nitrate (`no3`), chloride (`cl`), calcium (`ca`), and carbonate (`co3`) species, which are needed for MOSAIC-based aerosol–chemistry coupling.
+
+| Mode | Index | Description |
+|------|-------|-------------|
+| Accumulation | 1 | Aged internally mixed particles |
+| Aitken | 2 | Fresh nucleation / growth mode |
+| Primary carbon | 3 | Fresh BC and POM |
+| Fine sea salt | 4 | Sub-micron marine aerosol |
+| Fine dust | 5 | Sub-micron crustal aerosol |
+| Coarse sea salt | 6 | Super-micron marine aerosol |
+| Coarse dust | 7 | Super-micron crustal aerosol |
+
+</Accordion>
+
+</AccordionGroup>
+
+---
+
+## Configuration summary
+
+| Configuration | Flag | Modes | Approx. tracers | Use case |
+|--------------|------|-------|-----------------|----------|
+| MAM3 | `-DMODAL_AERO_3MODE` | 3 | 25 | Minimal; legacy CAM5 compatibility |
+| MAM4 | `-DMODAL_AERO_4MODE` | 4 | 28 | Default; general process studies |
+| MAM4-MOM | `-DMODAL_AERO_4MODE_MOM` | 4 | 31–35 | Marine aerosol, organic enrichment |
+| MAM7 | `-DMODAL_AERO_7MODE` | 7 | 42–60 | Dust/sea-salt optics, MOSAIC chemistry |
+
+<Info>
+  The namelist `&chem_input` parameters are defined for MAM4 mode numbering. If you switch to MAM3, mode 4 inputs (`numc4`, `mfpom4`, `mfbc4`) are ignored. If you switch to MAM7, you will need to initialize the additional modes; the current namelist interface does not expose mode 5–7 directly.
+</Info>

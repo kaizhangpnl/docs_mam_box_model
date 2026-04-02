@@ -1,0 +1,209 @@
+---
+title: "Output variables"
+description: "Reference for every variable written to mam_output.nc, including state diagnostics, process tendencies, and global file attributes."
+---
+
+After a successful run, the model writes a NetCDF file named `mam_output.nc` in the run directory. The file is overwritten on each run (`NF90_CLOBBER` mode), so rename or copy it before running again if you want to preserve it.
+
+## File dimensions
+
+| Dimension | Size | Description |
+|-----------|------|-------------|
+| `nsteps`  | `mam_nstep` | One record per model time step |
+| `mode`    | `ntot_amode` | One record per aerosol mode (4 for MAM4) |
+
+Mode indices follow the order defined at compile time. For MAM4 the mapping is:
+
+| Index | Mode |
+|-------|------|
+| 1 | Accumulation |
+| 2 | Aitken |
+| 3 | Coarse |
+| 4 | Primary carbon |
+
+---
+
+## State variables
+
+<ResponseField name="num_aer" type="double">
+  **Units:** `#/kg-air` | **Dimensions:** `(nsteps, mode)`
+
+  Aerosol number concentration per mode at the end of each time step, in number of particles per kilogram of dry air.
+</ResponseField>
+
+<ResponseField name="so4_aer" type="double">
+  **Units:** `kg-aer/kg-air` | **Dimensions:** `(nsteps, mode)`
+
+  Sulfate aerosol mass mixing ratio per mode. Reported as kilograms of sulfate aerosol per kilogram of dry air.
+</ResponseField>
+
+<ResponseField name="soa_aer" type="double">
+  **Units:** `kg-aer/kg-air` | **Dimensions:** `(nsteps, mode)`
+
+  Secondary organic aerosol mass mixing ratio per mode.
+</ResponseField>
+
+<ResponseField name="h2so4_gas" type="double">
+  **Units:** `kg-gas/kg-air` | **Dimensions:** `(nsteps,)`
+
+  H₂SO₄ gas-phase mass mixing ratio at the end of each time step.
+</ResponseField>
+
+<ResponseField name="soag_gas" type="double">
+  **Units:** `kg-gas/kg-air` | **Dimensions:** `(nsteps,)`
+
+  SOAG (SOA precursor gas) mass mixing ratio at the end of each time step.
+</ResponseField>
+
+<ResponseField name="dgn_a" type="double">
+  **Units:** `meter` | **Dimensions:** `(nsteps, mode)`
+
+  Dry geometric mean diameter of the number distribution for each mode, computed from the current mass and number mixing ratios and clipped to the mode's allowed diameter range.
+</ResponseField>
+
+<ResponseField name="dgn_awet" type="double">
+  **Units:** `meter` | **Dimensions:** `(nsteps, mode)`
+
+  Wet geometric mean diameter after hygroscopic water uptake at the ambient relative humidity specified by `RH_CLEA`.
+</ResponseField>
+
+---
+
+## Process tendency variables
+
+Tendencies represent the rate of change of the volume mixing ratio (mol mol⁻¹ s⁻¹) attributed to each microphysics process during the time step. A negative value indicates the species was depleted; a positive value indicates production or gain.
+
+<Note>
+  Tendency variables are stored in volume mixing ratio units (`mol mol⁻¹ s⁻¹`), whereas the state variables above use mass mixing ratio units. Convert with `tendency_mmr = tendency_vmr × adv_mass / mwdry`.
+</Note>
+
+### Per-mode tendencies — sulfate aerosol
+
+All have dimensions `(nsteps, mode)` and units `mol mol⁻¹ s⁻¹`.
+
+<ResponseField name="qtend_cond_aging_so4" type="double">
+  Sulfate condensation-aging tendency. Positive values indicate SO₄ gained by a mode via condensation of H₂SO₄ vapor (or aging from a smaller mode).
+</ResponseField>
+
+<ResponseField name="qtend_rename_so4" type="double">
+  Sulfate mode-rename tendency. Captures the flux of sulfate mass transferred between modes when the aitken mode is reclassified as accumulation.
+</ResponseField>
+
+<ResponseField name="qtend_newnuc_so4" type="double">
+  Sulfate nucleation tendency. Records sulfate placed into newly nucleated particles (typically mode 2 aitken).
+</ResponseField>
+
+<ResponseField name="qtend_coag_so4" type="double">
+  Sulfate coagulation tendency. Positive in the receiving mode, negative in the source mode.
+</ResponseField>
+
+### Per-mode tendencies — secondary organic aerosol
+
+All have dimensions `(nsteps, mode)` and units `mol mol⁻¹ s⁻¹`.
+
+<ResponseField name="qtend_cond_aging_soa" type="double">
+  SOA condensation-aging tendency.
+</ResponseField>
+
+<ResponseField name="qtend_rename_soa" type="double">
+  SOA mode-rename tendency.
+</ResponseField>
+
+<ResponseField name="qtend_newnuc_soa" type="double">
+  SOA nucleation tendency.
+</ResponseField>
+
+<ResponseField name="qtend_coag_soa" type="double">
+  SOA coagulation tendency.
+</ResponseField>
+
+### Per-gas tendencies — H₂SO₄
+
+All have dimension `(nsteps,)` and units `mol mol⁻¹ s⁻¹`.
+
+<ResponseField name="qtend_cond_aging_h2so4" type="double">
+  H₂SO₄ gas loss rate due to condensation onto aerosol surfaces. This is the primary sink for gas-phase sulfuric acid.
+</ResponseField>
+
+<ResponseField name="qtend_rename_h2so4" type="double">
+  H₂SO₄ gas tendency attributed to mode renaming. Typically near zero.
+</ResponseField>
+
+<ResponseField name="qtend_newnuc_h2so4" type="double">
+  H₂SO₄ gas consumption rate by nucleation.
+</ResponseField>
+
+<ResponseField name="qtend_coag_h2so4" type="double">
+  H₂SO₄ gas tendency attributed to coagulation.
+</ResponseField>
+
+### Per-gas tendencies — SOAG
+
+All have dimension `(nsteps,)` and units `mol mol⁻¹ s⁻¹`.
+
+<ResponseField name="qtend_cond_aging_soag" type="double">
+  SOAG gas loss rate due to condensation (SOA formation).
+</ResponseField>
+
+<ResponseField name="qtend_rename_soag" type="double">
+  SOAG gas tendency attributed to mode renaming.
+</ResponseField>
+
+<ResponseField name="qtend_newnuc_soag" type="double">
+  SOAG gas tendency attributed to nucleation.
+</ResponseField>
+
+<ResponseField name="qtend_coag_soag" type="double">
+  SOAG gas tendency attributed to coagulation.
+</ResponseField>
+
+---
+
+## Global attributes
+
+| Attribute | Value |
+|-----------|-------|
+| `Created_by` | `PNNL` |
+| `Created_date` | Date string at time of run (format: `YYYYMMDD`) |
+
+---
+
+## Python example
+
+The following snippet reads the output file and plots the accumulation-mode number concentration over time:
+
+```python read_output.py
+import netCDF4 as nc
+import numpy as np
+
+ds = nc.Dataset("mam_output.nc", "r")
+
+# Dimensions
+nsteps = ds.dimensions["nsteps"].size
+nmodes = ds.dimensions["mode"].size
+
+# State variables — shape (nsteps, mode)
+num_aer  = ds.variables["num_aer"][:]   # #/kg-air
+so4_aer  = ds.variables["so4_aer"][:]   # kg-aer/kg-air
+dgn_a    = ds.variables["dgn_a"][:]     # m
+dgn_awet = ds.variables["dgn_awet"][:]  # m
+
+# Gas-phase variables — shape (nsteps,)
+h2so4_gas = ds.variables["h2so4_gas"][:]  # kg-gas/kg-air
+soag_gas  = ds.variables["soag_gas"][:]
+
+# Process tendencies (mol mol-1 s-1) — shape (nsteps, mode)
+cond_so4 = ds.variables["qtend_cond_aging_so4"][:]
+nuc_so4  = ds.variables["qtend_newnuc_so4"][:]
+
+# Print accumulation-mode (index 0) number at final step
+print(f"Accumulation mode num_aer (final step): {num_aer[-1, 0]:.4e} #/kg-air")
+print(f"Accumulation mode dgn_a   (final step): {dgn_a[-1, 0]*1e9:.2f} nm")
+print(f"H2SO4 gas (final step):                 {h2so4_gas[-1]:.4e} kg/kg-air")
+
+# Global attributes
+print("Created by:", ds.Created_by)
+print("Created on:", ds.Created_date)
+
+ds.close()
+```
